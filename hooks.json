@@ -1,0 +1,19 @@
+{
+  "codex-persistent-mode": {
+    "enabled": true,
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "node ./scripts/persistent-hook.mjs",
+        "timeout": 10
+      }
+    ],
+    "Stop": [
+      {
+        "type": "command",
+        "command": "node ./scripts/persistent-hook.mjs",
+        "timeout": 10
+      }
+    ]
+  }
+}

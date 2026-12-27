@@ -1,0 +1,451 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Codex Effort Slider — 1:1 Antigravity Visual Verification Workbench</title>
+  <style>
+    :root {
+      --background: #f8f9fb;
+      --card: #ffffff;
+      --secondary: rgba(15, 23, 42, 0.06);
+      --border: rgba(15, 23, 42, 0.11);
+      --foreground: #111827;
+      --muted-foreground: #6b7280;
+    }
+    html.dark {
+      --background: #141416;
+      --card: #1d1e22;
+      --secondary: rgba(255, 255, 255, 0.08);
+      --border: rgba(255, 255, 255, 0.11);
+      --foreground: #f4f4f5;
+      --muted-foreground: #a1a1aa;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--background);
+      color: var(--foreground);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 28px 24px 64px;
+      transition: background-color .18s ease, color .18s ease;
+    }
+    .toolbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      font-size: 12.5px;
+    }
+    .toolbar button {
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--secondary);
+      color: var(--foreground);
+      font: inherit;
+      cursor: pointer;
+    }
+    .toolbar button[data-active="1"] {
+      background: #2563eb;
+      color: #ffffff;
+      border-color: transparent;
+    }
+    .hero {
+      text-align: center;
+      margin: 60px 0 40px;
+    }
+    .hero h1 {
+      margin: 0 0 8px;
+      font-size: 28px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+    }
+    .hero p {
+      margin: 0;
+      color: var(--muted-foreground);
+      font-size: 13.5px;
+    }
+    .composer {
+      width: 680px;
+      max-width: calc(100vw - 32px);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 16px 18px 12px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.06);
+    }
+    html.dark .composer {
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
+    }
+    .composer-input {
+      min-height: 44px;
+      color: var(--muted-foreground);
+      font-size: 14.5px;
+      padding-bottom: 14px;
+    }
+    .composer-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .composer-left, .composer-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .fake-icon-btn {
+      width: 30px;
+      height: 30px;
+      border-radius: 9999px;
+      border: 0;
+      background: transparent;
+      color: var(--muted-foreground);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+    }
+    .fake-send-btn {
+      width: 32px;
+      height: 32px;
+      border-radius: 9999px;
+      border: 0;
+      background: #111827;
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+    }
+    html.dark .fake-send-btn {
+      background: #f4f4f5;
+      color: #111827;
+    }
+    [data-testid="model-selector-trigger"] {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      height: 30px;
+      padding: 0 11px;
+      border-radius: 9999px;
+      border: 0;
+      background: transparent;
+      color: var(--foreground);
+      font: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color .14s ease;
+    }
+    [data-testid="model-selector-trigger"]:hover {
+      background: var(--secondary);
+    }
+    [data-testid="model-selector-trigger"] .opacity-70 {
+      opacity: 0.68;
+      margin-left: 4px;
+      font-weight: 400;
+    }
+    .chevron-down {
+      width: 13px;
+      height: 13px;
+      opacity: 0.65;
+      stroke: currentColor;
+      fill: none;
+      stroke-width: 1.9;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+    }
+    .status-bar {
+      margin-top: 14px;
+      font-size: 12px;
+      color: var(--muted-foreground);
+      text-align: center;
+    }
+    .native-menu-mock {
+      position: fixed;
+      z-index: 6000;
+      width: 280px;
+      padding: 8px;
+      border-radius: 14px;
+      background: #1b2232;
+      color: #f4f4f5;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+      display: none;
+    }
+    .native-menu-mock[data-open="1"] {
+      display: block;
+    }
+    .native-menu-mock-title {
+      font-size: 12px;
+      color: #94a3b8;
+      padding: 4px 8px 6px;
+    }
+    .native-menu-mock-item {
+      padding: 7px 10px;
+      border-radius: 8px;
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <button type="button" id="btnLight" data-active="1">Light</button>
+    <button type="button" id="btnDark">Dark</button>
+    <button type="button" id="btnZh" data-active="1">中文</button>
+    <button type="button" id="btnEn">English</button>
+    <button type="button" id="btnEntrySlider" data-active="1">Slider First</button>
+    <button type="button" id="btnEntryModel">Model First</button>
+    <button type="button" id="btnPersistentToggle">∞ Persistent</button>
+  </div>
+
+  <div class="hero">
+    <h1>What should we work on?</h1>
+    <p>Realistic Antigravity 2.43 Composer running the production v1.2.0 codex-effort-slider.js engine</p>
+  </div>
+
+  <div>
+    <div class="composer">
+      <div class="composer-input">Do anything…</div>
+      <div class="composer-footer">
+        <div class="composer-left">
+          <button type="button" class="fake-icon-btn" aria-label="Attach">+</button>
+        </div>
+        <div class="composer-right">
+          <button type="button" data-testid="model-selector-trigger" aria-haspopup="menu" aria-expanded="false" id="nativeTrigger">
+            <span data-testid="model-selector-trigger-label" id="triggerLabel">Gemini Neon <span class="opacity-70" id="triggerEffort">高</span></span>
+            <svg class="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+          </button>
+          <button type="button" class="fake-send-btn" aria-label="Send">↑</button>
+        </div>
+      </div>
+    </div>
+    <div class="status-bar" id="liveSelection">Active: Gemini Neon (High) · Persistent: OFF</div>
+  </div>
+  <div class="native-menu-mock" role="menu" id="nativeMenuMock" data-open="0">
+    <div data-testid="model-selector-panel">
+      <div class="native-menu-mock-title">模型 (Simulated Native Base UI Menu)</div>
+      <div class="native-menu-mock-item">Gemini Neon 极高</div>
+      <div class="native-menu-mock-item">Gemini Carbon 中</div>
+      <div class="native-menu-mock-item">Claude Opus 5.5 中</div>
+    </div>
+  </div>
+
+  <script>
+    (function setupAntigravityMock() {
+      const makeOpt = (base, eff, extra = {}) => ({
+        label: eff ? `${base} (${eff})` : base,
+        value: `${base.toLowerCase().replace(/\s+/g, '-')}-${eff || 'fixed'}`,
+        ...extra,
+      });
+
+      const neon = new Map([
+        ['low', makeOpt('Gemini Neon', 'Low')],
+        ['medium', makeOpt('Gemini Neon', 'Medium')],
+        ['high', makeOpt('Gemini Neon', 'High', { isDefault: true })],
+        ['xhigh', makeOpt('Gemini Neon', 'XHigh', { tagTitle: 'New', tagDescription: 'Flagship Gemini 4 reasoning model' })],
+      ]);
+      const carbon = new Map([
+        ['low', makeOpt('Gemini Carbon', 'Low')],
+        ['medium', makeOpt('Gemini Carbon', 'Medium', { isDefault: true })],
+        ['high', makeOpt('Gemini Carbon', 'High')],
+      ]);
+      const helium = new Map([
+        ['low', makeOpt('Gemini Helium', 'Low')],
+        ['medium', makeOpt('Gemini Helium', 'Medium')],
+        ['high', makeOpt('Gemini Helium', 'High', { isDefault: true })],
+        ['xhigh', makeOpt('Gemini Helium', 'XHigh', { tagTitle: 'New', tagDescription: 'Fast high-efficiency coding model' })],
+      ]);
+      const hydrogen = new Map([
+        ['low', makeOpt('Gemini Hydrogen', 'Low')],
+        ['medium', makeOpt('Gemini Hydrogen', 'Medium', { isDefault: true })],
+        ['high', makeOpt('Gemini Hydrogen', 'High')],
+        ['xhigh', makeOpt('Gemini Hydrogen', 'XHigh')],
+      ]);
+      const claudeOpus = new Map([
+        ['low', makeOpt('Claude Opus 5.5', 'Low')],
+        ['medium', makeOpt('Claude Opus 5.5', 'Medium', { isDefault: true, quotaInfo: { remainingFraction: 0, resetTime: new Date(Date.now() + 7200_000).toISOString() } })],
+        ['high', makeOpt('Claude Opus 5.5', 'High', { tagTitle: 'New', quotaInfo: { remainingFraction: 0, resetTime: new Date(Date.now() + 7200_000).toISOString() } })],
+      ]);
+      const orchestrator = makeOpt('Orchestrator (Neon)', null, { tagTitle: 'New', tagDescription: 'Pairs Gemini Neon planner with Gemini Helium executor' });
+      const gptOss = makeOpt('GPT-OSS 120B (Medium)', null, { tagTitle: 'Notice', tagDescription: 'Fixed reasoning effort model' });
+
+      const effortIndex = new Map([
+        ['gemini-4-neon', neon],
+        ['gemini-4-carbon', carbon],
+        ['gemini-helium', helium],
+        ['gemini-4-hydrogen', hydrogen],
+        ['claude-opus-5-5', claudeOpus],
+      ]);
+
+      const trigger = document.getElementById('nativeTrigger');
+      const labelSpan = document.getElementById('triggerLabel');
+      const liveSel = document.getElementById('liveSelection');
+      const nativeMenuEl = document.getElementById('nativeMenuMock');
+      let currentUiLang = 'zh-CN';
+
+      const ZH_EFFORT = { low: '低', medium: '中', high: '高', xhigh: '极高', extra: '极高', max: '最高' };
+
+      function updateStatusLine() {
+        const st = window.__ptmodCodexEffortSlider?.getState?.();
+        const pTxt = st?.persistentMode ? 'ON (∞)' : 'OFF';
+        liveSel.textContent = 'Active: ' + provider.selectedModel.label + ' · Persistent: ' + pTxt;
+        const pBtn = document.getElementById('btnPersistentToggle');
+        if (pBtn) pBtn.setAttribute('data-active', st?.persistentMode ? '1' : '0');
+      }
+
+      function paintTrigger(opt) {
+        const m = /^(.*?)\s*\((Low|Medium|High|XHigh|Extra|Max)\)$/i.exec(opt.label);
+        labelSpan.replaceChildren();
+        if (m) {
+          labelSpan.appendChild(document.createTextNode(m[1] + ' '));
+          const effSpan = document.createElement('span');
+          effSpan.className = 'opacity-70';
+          const key = m[2].toLowerCase();
+          effSpan.textContent = currentUiLang === 'zh-CN'
+            ? (ZH_EFFORT[key] || m[2])
+            : (key === 'xhigh' ? 'Extra' : m[2]);
+          labelSpan.appendChild(effSpan);
+        } else {
+          labelSpan.appendChild(document.createTextNode(opt.label));
+        }
+        updateStatusLine();
+      }
+
+      function setNativeMenuOpen(nextOpen) {
+        provider.open = Boolean(nextOpen);
+        trigger.setAttribute('aria-expanded', provider.open ? 'true' : 'false');
+        if (nativeMenuEl) {
+          nativeMenuEl.setAttribute('data-open', provider.open ? '1' : '0');
+          if (provider.open) {
+            const rect = trigger.getBoundingClientRect();
+            nativeMenuEl.style.left = Math.max(12, Math.round(rect.left - 40)) + 'px';
+            nativeMenuEl.style.bottom = Math.max(12, Math.round(window.innerHeight - rect.top + 8)) + 'px';
+          }
+        }
+      }
+
+      // Simulate real Antigravity Base UI Menu.Trigger opening on mousedown / pointerdown / keydown (bubble on #root/body)
+      document.body.addEventListener('mousedown', ev => {
+        if (ev.target && trigger.contains(ev.target)) {
+          setNativeMenuOpen(!provider.open);
+        } else if (provider.open && nativeMenuEl && !nativeMenuEl.contains(ev.target)) {
+          setNativeMenuOpen(false);
+        }
+      });
+      document.body.addEventListener('keydown', ev => {
+        if (ev.target === trigger && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowDown')) {
+          setNativeMenuOpen(true);
+        } else if (ev.key === 'Escape' && provider.open) {
+          setNativeMenuOpen(false);
+        }
+      });
+
+      const provider = {
+        open: false,
+        setIsOpen: setNativeMenuOpen,
+        effortIndex,
+        groups: [{
+          groupName: 'Recommended',
+          options: [
+            neon.get('high'),
+            carbon.get('medium'),
+            helium.get('high'),
+            hydrogen.get('medium'),
+            orchestrator,
+            claudeOpus.get('medium'),
+            gptOss,
+          ],
+        }],
+        customModels: [],
+        selectedModel: neon.get('high'),
+        bestOfNConfig: { isBestOfNEnabled: false },
+        isModelListLoading: false,
+        setSelectedModel(opt) {
+          provider.selectedModel = opt;
+          paintTrigger(opt);
+        },
+      };
+
+      const outerSetter = opt => {
+        provider.selectedModel = opt;
+        paintTrigger(opt);
+      };
+
+      trigger['__reactFiber$workbench'] = {
+        memoizedProps: {},
+        return: {
+          memoizedProps: { value: provider },
+          return: {
+            memoizedProps: { setSelectedModel: outerSetter, setIsOpen: setNativeMenuOpen },
+            return: null,
+          },
+        },
+      };
+
+      window.__workbenchProvider = provider;
+      window.__workbenchUpdateStatus = updateStatusLine;
+      window.__workbenchSetLang = lang => {
+        currentUiLang = lang;
+        paintTrigger(provider.selectedModel);
+      };
+      window.__ptmodCodexSliderBridge = raw => {
+        window.__workbenchLastBridge = raw;
+        setTimeout(updateStatusLine, 0);
+      };
+    })();
+  </script>
+  <script src="/src/codex-effort-slider.js"></script>
+  <script>
+    const setActive = (ids, activeId) => {
+      ids.forEach(id => document.getElementById(id).setAttribute('data-active', id === activeId ? '1' : '0'));
+    };
+    document.getElementById('btnLight').addEventListener('click', () => {
+      document.documentElement.classList.remove('dark');
+      setActive(['btnLight', 'btnDark'], 'btnLight');
+      window.__ptmodCodexEffortSlider?.applyConfig({});
+    });
+    document.getElementById('btnDark').addEventListener('click', () => {
+      document.documentElement.classList.add('dark');
+      setActive(['btnLight', 'btnDark'], 'btnDark');
+      window.__ptmodCodexEffortSlider?.applyConfig({});
+    });
+    document.getElementById('btnZh').addEventListener('click', () => {
+      setActive(['btnZh', 'btnEn'], 'btnZh');
+      window.__workbenchSetLang?.('zh-CN');
+      window.__ptmodCodexEffortSlider?.applyConfig({ language: 'zh-CN' }, true);
+    });
+    document.getElementById('btnEn').addEventListener('click', () => {
+      setActive(['btnZh', 'btnEn'], 'btnEn');
+      window.__workbenchSetLang?.('en');
+      window.__ptmodCodexEffortSlider?.applyConfig({ language: 'en' }, true);
+    });
+    document.getElementById('btnEntrySlider').addEventListener('click', () => {
+      setActive(['btnEntrySlider', 'btnEntryModel'], 'btnEntrySlider');
+      window.__ptmodCodexEffortSlider?.applyConfig({ entryMode: 'slider-first' }, true);
+    });
+    document.getElementById('btnEntryModel').addEventListener('click', () => {
+      setActive(['btnEntrySlider', 'btnEntryModel'], 'btnEntryModel');
+      window.__ptmodCodexEffortSlider?.applyConfig({ entryMode: 'model-first' }, true);
+    });
+    document.getElementById('btnPersistentToggle').addEventListener('click', () => {
+      const ctrl = window.__ptmodCodexEffortSlider;
+      if (!ctrl) return;
+      if (ctrl.getState().persistentMode) ctrl.deactivatePersistentMode(true);
+      else ctrl.activatePersistentMode(true);
+      window.__workbenchUpdateStatus?.();
+    });
+  </script>
+</body>
+</html>

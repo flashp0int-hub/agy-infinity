@@ -1,0 +1,18 @@
+{
+  "$schema": "https://antigravity.google/schemas/v1/plugin.json",
+  "name": "agy-powertools-mods-codex-effort-slider",
+  "displayName": "Codex Effort Slider",
+  "version": "1.2.0",
+  "description": "1:1 Codex-style model selector, luminous reasoning-effort slider, and Persistent Mode (∞) recursive self-review adapter for Antigravity Desktop.",
+  "logo": "assets/logo.svg",
+  "author": "local-community",
+  "license": "MIT",
+  "keywords": [
+    "codex",
+    "model-selector",
+    "reasoning-effort",
+    "slider",
+    "persistent-mode",
+    "agy-powertools"
+  ]
+}
