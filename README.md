@@ -1,4 +1,4 @@
-# Codex Effort Slider (`agy-powertools-mods-codex-effort-slider`)
+# Codex Effort Slider (`agy-infinity`)
 
 A non-intrusive companion plugin for **Google Antigravity Desktop** (macOS, Windows, and Linux) that recreates OpenAI Codex's (Dec 2026) model selector, luminous reasoning-effort slider, and **Persistent Mode (`∞`)** recursive self-review workflow — without patching `app.asar` or intercepting any Google API traffic.
 
@@ -30,8 +30,8 @@ A non-intrusive companion plugin for **Google Antigravity Desktop** (macOS, Wind
 ### macOS & Linux
 
 ```bash
-git clone https://github.com/flashp0int-hub/agy-powertools-mods-codex-effort-slider.git
-cd agy-powertools-mods-codex-effort-slider
+git clone https://github.com/flashp0int-hub/agy-infinity.git
+cd agy-infinity
 npm run install:plugin
 ```
 
@@ -46,8 +46,8 @@ npm run install:plugin
 ### Windows (PowerShell)
 
 ```powershell
-git clone https://github.com/flashp0int-hub/agy-powertools-mods-codex-effort-slider.git
-cd agy-powertools-mods-codex-effort-slider
+git clone https://github.com/flashp0int-hub/agy-infinity.git
+cd agy-infinity
 npm run install:plugin
 ```
 
@@ -73,7 +73,7 @@ This plugin stays strictly within documented local customization boundaries:
 | **Local Loopback CDP** | Sidecar reads Antigravity's local `DevToolsActivePort` (`~/Library/Application Support/Antigravity/DevToolsActivePort` on macOS, `%APPDATA%`/`%LOCALAPPDATA%\Antigravity\DevToolsActivePort` on Windows, `~/.config/Antigravity/DevToolsActivePort` on Linux) and connects strictly to `127.0.0.1` / `localhost` / `[::1]` main-window renderer targets (accepting both `http://` and `https://` loopback pages; blocking `devtools:`, `chrome-extension:`, `vscode-webview:`). |
 | **Sidecar Control Panel** | Listens strictly on `127.0.0.1` (`ANTIGRAVITY_SIDECAR_WEB_PORT`), enforces fail-closed constant-time `x-sidecar-token` header authentication (never embedded in `/app.js`), validates exact `Host` port / `Origin` / `Sec-Fetch-Site`, and serves a strict CSP. |
 | **Official Lifecycle Hooks** | `hooks.json` runs `node ./scripts/persistent-hook.mjs` on `PreInvocation` and `Stop` with atomic nonce-guarded lockfile synchronization. Fails open (`{}` + exit `0`) on any error or oversized stdin. |
-| **Local Files Read / Written** | Writes only to `~/.gemini/antigravity/plugin_data/agy-powertools-mods-codex-effort-slider/` (`settings.json`, `runtime.json`, `persistent-sessions.json`). Reads only the `language` field from `~/.gemini/antigravity/plugin_data/agy-powertools/settings.json` when language is `auto`. Never writes to `agy-powertools` or `~/.gemini/config/config.json`. |
+| **Local Files Read / Written** | Writes only to `~/.gemini/antigravity/plugin_data/agy-infinity/` (`settings.json`, `runtime.json`, `persistent-sessions.json`). Reads only the `language` field from `~/.gemini/antigravity/plugin_data/agy-powertools/settings.json` when language is `auto`. Never writes to `agy-powertools` or `~/.gemini/config/config.json`. |
 | **Reversibility** | Disabling the plugin triggers full `dispose()` teardown (removing all listeners, observers, style tag, portal DOM, and data attributes). Uninstalling leaves zero residue. |
 
 ## Scripts
