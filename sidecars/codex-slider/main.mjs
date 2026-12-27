@@ -45,6 +45,7 @@ async function shutdown(exitCode = 0) {
 process.on('SIGTERM', () => void shutdown(0));
 process.on('SIGINT', () => void shutdown(0));
 process.on('SIGBREAK', () => void shutdown(0));
+process.on('disconnect', () => void shutdown(0));
 process.on('unhandledRejection', err => {
   console.error('[codex-effort-slider] Unhandled rejection:', err instanceof Error ? err.message : String(err));
   void shutdown(1);

@@ -912,16 +912,18 @@ test('Aux Pane API exposes diagnostics, validates /api/settings, serves /api/per
     rmSync(failDir, { recursive: true, force: true });
   }
 
-  // main.mjs writes runtime.json with pid/startedAt and removes it on SIGTERM
+  // main.mjs writes runtime.json with pid/startedAt and removes it on graceful shutdown
+  // (SIGTERM on POSIX; IPC disconnect on Windows since child.kill('SIGTERM') uses TerminateProcess)
   const mainData = mkdtempSync(join(tmpdir(), 'ptmod-main-int-'));
   try {
     const { spawn } = await import('node:child_process');
     const { existsSync } = await import('node:fs');
     const { fileURLToPath } = await import('node:url');
+    const isWin = process.platform === 'win32';
     const mainScript = join(fileURLToPath(new URL('..', import.meta.url)), 'sidecars', 'codex-slider', 'main.mjs');
     const child = spawn(process.execPath, [mainScript], {
       env: { ...process.env, AGY_PLUGIN_DATA_DIR: mainData, ANTIGRAVITY_SIDECAR_WEB_PORT: '0', ANTIGRAVITY_CDP_PORT_FILE: join(mainData, 'no-port') },
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: isWin ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
     });
     const rtPath = join(mainData, 'runtime.json');
     const deadline = Date.now() + 5000;
@@ -934,11 +936,21 @@ test('Aux Pane API exposes diagnostics, validates /api/settings, serves /api/per
     assert.ok(rt.startedAt);
     assert.ok(rt.port > 0);
     const exitCode = await new Promise(resolve => {
-      child.once('close', code => resolve(code));
-      child.kill('SIGTERM');
+      const killTimer = setTimeout(() => {
+        try { child.kill(); } catch {}
+      }, 5000);
+      killTimer.unref?.();
+      child.stdout?.resume();
+      child.stderr?.resume();
+      child.once('exit', code => {
+        clearTimeout(killTimer);
+        resolve(code);
+      });
+      if (isWin && child.connected) child.disconnect();
+      else child.kill('SIGTERM');
     });
     assert.equal(exitCode, 0);
-    assert.equal(existsSync(rtPath), false, 'main.mjs must remove runtime.json on graceful SIGTERM');
+    assert.equal(existsSync(rtPath), false, 'main.mjs must remove runtime.json on graceful shutdown');
   } finally {
     rmSync(mainData, { recursive: true, force: true });
   }
