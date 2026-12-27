@@ -3,23 +3,41 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Codex Effort Slider — 1:1 Antigravity Visual Verification Workbench</title>
+  <title>agy-infinity — Codex Effort Slider Workbench</title>
   <style>
     :root {
-      --background: #f8f9fb;
+      color-scheme: light;
+      --background: #f6f7f9;
       --card: #ffffff;
       --secondary: rgba(15, 23, 42, 0.06);
-      --border: rgba(15, 23, 42, 0.11);
+      --seg-bg: rgba(15, 23, 42, 0.055);
+      --seg-active: #ffffff;
+      --border: rgba(15, 23, 42, 0.09);
       --foreground: #111827;
-      --muted-foreground: #6b7280;
+      --muted-foreground: #5b6270;
+      --focus-ring: rgba(15, 23, 42, 0.34);
+      --menu-bg: rgba(255, 255, 255, 0.98);
+      --menu-shadow: 0 12px 32px -4px rgba(0, 0, 0, 0.12), 0 2px 8px -2px rgba(0, 0, 0, 0.06);
     }
     html.dark {
+      color-scheme: dark;
       --background: #141416;
-      --card: #1d1e22;
+      --card: #1f1f22;
       --secondary: rgba(255, 255, 255, 0.08);
+      --seg-bg: rgba(255, 255, 255, 0.07);
+      --seg-active: rgba(255, 255, 255, 0.15);
       --border: rgba(255, 255, 255, 0.11);
       --foreground: #f4f4f5;
       --muted-foreground: #a1a1aa;
+      --focus-ring: rgba(255, 255, 255, 0.42);
+      --menu-bg: rgba(38, 38, 41, 0.98);
+      --menu-shadow: 0 16px 40px -4px rgba(0, 0, 0, 0.58), 0 4px 14px -2px rgba(0, 0, 0, 0.36);
+    }
+    html.preview-reduced-motion *,
+    html.preview-reduced-motion *::before,
+    html.preview-reduced-motion *::after {
+      transition: none !important;
+      animation: none !important;
     }
     * { box-sizing: border-box; }
     body {
@@ -32,57 +50,149 @@
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 28px 24px 64px;
+      padding: 24px 20px 56px;
+      gap: 24px;
       transition: background-color .18s ease, color .18s ease;
     }
     .toolbar {
       display: flex;
       align-items: center;
-      gap: 8px;
+      justify-content: center;
+      gap: 6px;
       flex-wrap: wrap;
-      padding: 8px 12px;
-      border-radius: 12px;
+      max-width: min(1040px, calc(100vw - 24px));
+      padding: 5px 8px;
+      border-radius: 14px;
       background: var(--card);
       border: 1px solid var(--border);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.04);
+      font-size: 12px;
+    }
+    html.dark .toolbar {
+      box-shadow: 0 6px 22px rgba(0, 0, 0, 0.28);
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 6px 0 4px;
+      font-weight: 600;
       font-size: 12.5px;
+      letter-spacing: -0.01em;
+      color: var(--foreground);
+    }
+    .brand img {
+      display: block;
+      width: 20px;
+      height: 20px;
+      border-radius: 5px;
+    }
+    .sep {
+      width: 1px;
+      height: 18px;
+      background: var(--border);
+    }
+    .seg {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: 9px;
+      background: var(--seg-bg);
     }
     .toolbar button {
-      padding: 5px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--secondary);
-      color: var(--foreground);
+      padding: 4px 7px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted-foreground);
       font: inherit;
+      font-size: 11.5px;
+      font-weight: 500;
       cursor: pointer;
+      white-space: nowrap;
+      transition: background-color .12s ease, color .12s ease, box-shadow .12s ease;
+    }
+    .toolbar button:hover {
+      color: var(--foreground);
     }
     .toolbar button[data-active="1"] {
-      background: #2563eb;
+      background: var(--seg-active);
+      color: var(--foreground);
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
+    }
+    html.dark .toolbar button[data-active="1"] {
+      color: #ffffff;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+    }
+    .toolbar button.pill-toggle {
+      border-color: var(--border);
+      background: var(--seg-bg);
+      color: var(--muted-foreground);
+    }
+    .toolbar button.pill-toggle[data-active="1"] {
+      background: var(--seg-active);
+      color: var(--foreground);
+      border-color: var(--border);
+    }
+    .toolbar button.pill-toggle[data-violet="1"][data-active="1"] {
+      background: linear-gradient(92deg, #5e3e94, #8f5ce4);
       color: #ffffff;
       border-color: transparent;
     }
+    button:focus-visible {
+      outline: 2px solid var(--focus-ring);
+      outline-offset: 2px;
+    }
     .hero {
       text-align: center;
-      margin: 60px 0 40px;
+      margin: 24px 0 12px;
     }
     .hero h1 {
       margin: 0 0 8px;
-      font-size: 28px;
+      font-size: 27px;
       font-weight: 500;
       letter-spacing: -0.02em;
     }
     .hero p {
       margin: 0;
       color: var(--muted-foreground);
-      font-size: 13.5px;
+      font-size: 13px;
+    }
+    .stage {
+      width: 100%;
+      max-width: 960px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+    }
+    .composer-grid {
+      width: 100%;
+      display: flex;
+      justify-content: center;
+      gap: 16px;
+      flex-wrap: wrap;
     }
     .composer {
       width: 680px;
       max-width: calc(100vw - 32px);
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 22px;
+      border-radius: 21px;
       padding: 16px 18px 12px;
       box-shadow: 0 8px 28px rgba(0, 0, 0, 0.06);
+      transition: width .18s ease;
+    }
+    .composer-grid[data-split="1"] .composer {
+      width: 452px;
+      max-width: calc(100vw - 32px);
+    }
+    .composer.secondary {
+      display: none;
+    }
+    .composer-grid[data-split="1"] .composer.secondary {
+      display: block;
     }
     html.dark .composer {
       box-shadow: 0 12px 32px rgba(0, 0, 0, 0.36);
@@ -103,6 +213,7 @@
       display: flex;
       align-items: center;
       gap: 8px;
+      min-width: 0;
     }
     .fake-icon-btn {
       width: 30px;
@@ -146,13 +257,14 @@
       font-size: 13px;
       font-weight: 500;
       cursor: pointer;
+      white-space: nowrap;
       transition: background-color .14s ease;
     }
     [data-testid="model-selector-trigger"]:hover {
       background: var(--secondary);
     }
     [data-testid="model-selector-trigger"] .opacity-70 {
-      opacity: 0.68;
+      opacity: 0.72;
       margin-left: 4px;
       font-weight: 400;
     }
@@ -166,79 +278,163 @@
       stroke-linecap: round;
       stroke-linejoin: round;
     }
+    .status-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      max-width: min(760px, calc(100vw - 32px));
+    }
     .status-bar {
-      margin-top: 14px;
       font-size: 12px;
       color: var(--muted-foreground);
       text-align: center;
+    }
+    .bridge-log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 11px;
+      color: var(--muted-foreground);
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 5px 10px;
+      max-width: 100%;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
     .native-menu-mock {
       position: fixed;
       z-index: 6000;
       width: 280px;
-      padding: 8px;
-      border-radius: 14px;
-      background: #1b2232;
-      color: #f4f4f5;
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45);
+      padding: 6px;
+      border-radius: 16px;
+      background: var(--menu-bg);
+      color: var(--foreground);
+      border: 1px solid var(--border);
+      box-shadow: var(--menu-shadow);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
       display: none;
     }
     .native-menu-mock[data-open="1"] {
       display: block;
     }
     .native-menu-mock-title {
-      font-size: 12px;
-      color: #94a3b8;
-      padding: 4px 8px 6px;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--muted-foreground);
+      padding: 6px 10px 6px;
     }
     .native-menu-mock-item {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
       padding: 7px 10px;
-      border-radius: 8px;
+      border: 0;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--foreground);
+      font: inherit;
       font-size: 13px;
+      text-align: left;
+      cursor: pointer;
+    }
+    .native-menu-mock-item:hover {
+      background: var(--secondary);
+    }
+    .native-menu-mock-item[data-selected="1"] {
+      background: var(--secondary);
+      font-weight: 500;
+    }
+    .native-menu-mock-item span:last-child {
+      font-size: 11.5px;
+      color: var(--muted-foreground);
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
     }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <button type="button" id="btnLight" data-active="1">Light</button>
-    <button type="button" id="btnDark">Dark</button>
-    <button type="button" id="btnZh" data-active="1">中文</button>
-    <button type="button" id="btnEn">English</button>
-    <button type="button" id="btnEntrySlider" data-active="1">Slider First</button>
-    <button type="button" id="btnEntryModel">Model First</button>
-    <button type="button" id="btnPersistentToggle">∞ Persistent</button>
+  <div class="toolbar" role="toolbar" aria-label="Workbench controls">
+    <span class="brand">
+      <img src="/assets/logo.svg" alt="" width="20" height="20">
+      <span>agy-infinity</span>
+    </span>
+    <span class="sep" aria-hidden="true"></span>
+    <div class="seg" role="group" aria-label="Theme">
+      <button type="button" id="btnLight" data-active="1" aria-pressed="true">Light</button>
+      <button type="button" id="btnDark" data-active="0" aria-pressed="false">Dark</button>
+    </div>
+    <div class="seg" role="group" aria-label="Language">
+      <button type="button" id="btnZh" data-active="1" aria-pressed="true">中文</button>
+      <button type="button" id="btnEn" data-active="0" aria-pressed="false">EN</button>
+    </div>
+    <div class="seg" role="group" aria-label="Entry view">
+      <button type="button" id="btnEntrySlider" data-active="1" aria-pressed="true">Slider first</button>
+      <button type="button" id="btnEntryModel" data-active="0" aria-pressed="false">Model first</button>
+    </div>
+    <span class="sep" aria-hidden="true"></span>
+    <button type="button" class="pill-toggle" id="btnPersistentToggle" data-violet="1" data-active="0" aria-pressed="false">∞ Persistent</button>
+    <button type="button" class="pill-toggle" id="btnCtx1M" data-active="0" aria-pressed="false">· 1M</button>
+    <button type="button" class="pill-toggle" id="btnDisableXHigh" data-active="0" aria-pressed="false">Disable Extra</button>
+    <button type="button" class="pill-toggle" id="btnReducedMotion" data-active="0" aria-pressed="false" title="Reduced motion" aria-label="Reduced motion">Reduced</button>
+    <button type="button" class="pill-toggle" id="btnSplitPane" data-active="0" aria-pressed="false">Split pane</button>
   </div>
 
   <div class="hero">
-    <h1>What should we work on?</h1>
-    <p>Realistic Antigravity 2.43 Composer running the production v1.2.0 codex-effort-slider.js engine</p>
+    <h1 id="heroTitle">我们接下来做什么？</h1>
+    <p id="heroSub">Antigravity 2.43 Composer 1:1 仿真工作台 · 运行生产版 v1.3.0 codex-effort-slider.js</p>
   </div>
 
-  <div>
-    <div class="composer">
-      <div class="composer-input">Do anything…</div>
-      <div class="composer-footer">
-        <div class="composer-left">
-          <button type="button" class="fake-icon-btn" aria-label="Attach">+</button>
+  <div class="stage">
+    <div class="composer-grid" id="composerGrid" data-split="0">
+      <div class="composer" id="composerPrimary">
+        <div class="composer-input" id="composerInput">输入任意指令…</div>
+        <div class="composer-footer">
+          <div class="composer-left">
+            <button type="button" class="fake-icon-btn" aria-label="Attach">+</button>
+          </div>
+          <div class="composer-right">
+            <button type="button" data-testid="model-selector-trigger" aria-haspopup="menu" aria-expanded="false" id="nativeTrigger">
+              <span data-testid="model-selector-trigger-label" id="triggerLabel">Gemini Neon <span class="opacity-70" id="triggerEffort">高</span></span>
+              <svg class="chevron-down" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <button type="button" class="fake-send-btn" aria-label="Send">↑</button>
+          </div>
         </div>
-        <div class="composer-right">
-          <button type="button" data-testid="model-selector-trigger" aria-haspopup="menu" aria-expanded="false" id="nativeTrigger">
-            <span data-testid="model-selector-trigger-label" id="triggerLabel">Gemini Neon <span class="opacity-70" id="triggerEffort">高</span></span>
-            <svg class="chevron-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-          <button type="button" class="fake-send-btn" aria-label="Send">↑</button>
+      </div>
+
+      <div class="composer secondary" id="composerSecondary">
+        <div class="composer-input" id="composerInput2">分屏窗格 B…</div>
+        <div class="composer-footer">
+          <div class="composer-left">
+            <button type="button" class="fake-icon-btn" aria-label="Attach">+</button>
+          </div>
+          <div class="composer-right">
+            <button type="button" data-testid="model-selector-trigger" aria-haspopup="menu" aria-expanded="false" id="nativeTrigger2">
+              <span data-testid="model-selector-trigger-label" id="triggerLabel2">Gemini Neon <span class="opacity-70" id="triggerEffort2">高</span></span>
+              <svg class="chevron-down" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+            </button>
+            <button type="button" class="fake-send-btn" aria-label="Send">↑</button>
+          </div>
         </div>
       </div>
     </div>
-    <div class="status-bar" id="liveSelection">Active: Gemini Neon (High) · Persistent: OFF</div>
+
+    <div class="status-wrap">
+      <div class="status-bar" id="liveSelection">Active: Gemini Neon (High) · Persistent: OFF</div>
+      <div class="bridge-log" id="bridgeLog">bridge: (idle)</div>
+    </div>
   </div>
+
   <div class="native-menu-mock" role="menu" id="nativeMenuMock" data-open="0">
     <div data-testid="model-selector-panel">
-      <div class="native-menu-mock-title">模型 (Simulated Native Base UI Menu)</div>
-      <div class="native-menu-mock-item">Gemini Neon 极高</div>
-      <div class="native-menu-mock-item">Gemini Carbon 中</div>
-      <div class="native-menu-mock-item">Claude Opus 5.5 中</div>
+      <div class="native-menu-mock-title" id="nativeMenuTitle">原生菜单 (模拟 Base UI · 可点击切换)</div>
+      <div id="nativeMenuItems"></div>
     </div>
   </div>
 
@@ -289,63 +485,193 @@
         ['claude-opus-5-5', claudeOpus],
       ]);
 
-      const trigger = document.getElementById('nativeTrigger');
-      const labelSpan = document.getElementById('triggerLabel');
+      const triggers = [
+        { btn: document.getElementById('nativeTrigger'), label: document.getElementById('triggerLabel') },
+        { btn: document.getElementById('nativeTrigger2'), label: document.getElementById('triggerLabel2') },
+      ];
       const liveSel = document.getElementById('liveSelection');
+      const bridgeLogEl = document.getElementById('bridgeLog');
       const nativeMenuEl = document.getElementById('nativeMenuMock');
-      let currentUiLang = 'zh-CN';
+      const nativeMenuItemsEl = document.getElementById('nativeMenuItems');
+      const nativeMenuTitleEl = document.getElementById('nativeMenuTitle');
+
+      const UI_COPY = {
+        'zh-CN': {
+          heroTitle: '我们接下来做什么？',
+          heroSub: 'Antigravity 2.43 Composer 1:1 仿真工作台 · 生产版 v1.3.0 codex-effort-slider.js',
+          input1: '输入任意指令…',
+          input2: '分屏窗格 B…',
+          menuTitle: '原生菜单 (模拟 · 可点击)',
+          sliderFirst: '先调思考条',
+          modelFirst: '先选模型',
+          persistent: '∞ 持续',
+          disableExtra: '禁用极高档',
+          reducedMotion: '减弱动画',
+          reducedMotionTitle: '减弱动画',
+          splitPane: '分屏窗格',
+          activePrefix: '当前',
+          persistentPrefix: '持续',
+          panePrefix: '视图',
+          paneNames: { effort: '思考条', models: '模型列表', prefs: '设置' },
+          persistentOn: '开 (∞)',
+          persistentOff: '关',
+        },
+        en: {
+          heroTitle: 'What should we work on?',
+          heroSub: 'Antigravity 2.43 Composer 1:1 workbench · production v1.3.0 codex-effort-slider.js',
+          input1: 'Do anything…',
+          input2: 'Split pane B…',
+          menuTitle: 'Native menu (Simulated · clickable)',
+          sliderFirst: 'Slider first',
+          modelFirst: 'Model first',
+          persistent: '∞ Persistent',
+          disableExtra: 'Disable Extra',
+          reducedMotion: 'Reduced',
+          reducedMotionTitle: 'Reduced motion',
+          splitPane: 'Split pane',
+          activePrefix: 'Active',
+          persistentPrefix: 'Persistent',
+          panePrefix: 'Pane',
+          paneNames: { effort: 'effort', models: 'models', prefs: 'prefs' },
+          persistentOn: 'ON (∞)',
+          persistentOff: 'OFF',
+        },
+      };
 
       const ZH_EFFORT = { low: '低', medium: '中', high: '高', xhigh: '极高', extra: '极高', max: '最高' };
+      let currentUiLang = 'zh-CN';
+      let ctx1MEnabled = false;
+      let activeNativeAnchor = triggers[0].btn;
+      let previewReducedMotion = false;
 
-      function updateStatusLine() {
-        const st = window.__ptmodCodexEffortSlider?.getState?.();
-        const pTxt = st?.persistentMode ? 'ON (∞)' : 'OFF';
-        liveSel.textContent = 'Active: ' + provider.selectedModel.label + ' · Persistent: ' + pTxt;
-        const pBtn = document.getElementById('btnPersistentToggle');
-        if (pBtn) pBtn.setAttribute('data-active', st?.persistentMode ? '1' : '0');
+      // Wrap matchMedia so preview "Reduced motion" toggle drives slider JS cleanly
+      const realMatchMedia = window.matchMedia ? window.matchMedia.bind(window) : null;
+      window.matchMedia = q => {
+        if (typeof q === 'string' && q.includes('prefers-reduced-motion') && previewReducedMotion) {
+          return { matches: true, media: q, addEventListener() {}, removeEventListener() {} };
+        }
+        return realMatchMedia ? realMatchMedia(q) : { matches: false, media: q, addEventListener() {}, removeEventListener() {} };
+      };
+
+      function formatEffortText(key, raw) {
+        if (currentUiLang === 'zh-CN') return ZH_EFFORT[key] || raw;
+        return key === 'xhigh' ? 'Extra' : raw;
       }
 
-      function paintTrigger(opt) {
-        const m = /^(.*?)\s*\((Low|Medium|High|XHigh|Extra|Max)\)$/i.exec(opt.label);
-        labelSpan.replaceChildren();
-        if (m) {
-          labelSpan.appendChild(document.createTextNode(m[1] + ' '));
-          const effSpan = document.createElement('span');
-          effSpan.className = 'opacity-70';
-          const key = m[2].toLowerCase();
-          effSpan.textContent = currentUiLang === 'zh-CN'
-            ? (ZH_EFFORT[key] || m[2])
-            : (key === 'xhigh' ? 'Extra' : m[2]);
-          labelSpan.appendChild(effSpan);
-        } else {
-          labelSpan.appendChild(document.createTextNode(opt.label));
+      function updateStatusLine() {
+        const c = UI_COPY[currentUiLang];
+        const st = window.__ptmodCodexEffortSlider?.getState?.();
+        const pTxt = st?.persistentMode ? c.persistentOn : c.persistentOff;
+        const paneKey = st?.pane || 'effort';
+        const paneTxt = (c.paneNames && c.paneNames[paneKey]) || paneKey;
+        const ctxTxt = ctx1MEnabled ? ' · 1M' : '';
+        liveSel.textContent = `${c.activePrefix}: ${provider.selectedModel.label}${ctxTxt} · ${c.persistentPrefix}: ${pTxt} · ${c.panePrefix}: ${paneTxt}`;
+        const pBtn = document.getElementById('btnPersistentToggle');
+        if (pBtn) {
+          pBtn.setAttribute('data-active', st?.persistentMode ? '1' : '0');
+          pBtn.setAttribute('aria-pressed', st?.persistentMode ? 'true' : 'false');
         }
+      }
+
+      function paintTriggers(opt) {
+        const m = /^(.*?)\s*\((Low|Medium|High|XHigh|Extra|Max)\)$/i.exec(opt.label);
+        for (const t of triggers) {
+          t.label.replaceChildren();
+          if (m) {
+            t.label.appendChild(document.createTextNode(m[1] + ' '));
+            const effSpan = document.createElement('span');
+            effSpan.className = 'opacity-70';
+            const key = m[2].toLowerCase();
+            const label = formatEffortText(key, m[2]);
+            effSpan.textContent = ctx1MEnabled ? `${label} \u00b7 1M` : label;
+            t.label.appendChild(effSpan);
+          } else {
+            t.label.appendChild(document.createTextNode(ctx1MEnabled ? `${opt.label} \u00b7 1M` : opt.label));
+          }
+        }
+        renderNativeMenuItems();
         updateStatusLine();
+      }
+
+      function renderNativeMenuItems() {
+        const quickOptions = [
+          neon.get('xhigh'),
+          neon.get('low'),
+          carbon.get('medium'),
+          claudeOpus.get('medium'),
+          orchestrator,
+          gptOss,
+        ];
+        nativeMenuItemsEl.replaceChildren();
+        for (const opt of quickOptions) {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'native-menu-mock-item';
+          btn.setAttribute('role', 'menuitem');
+          btn.setAttribute('data-selected', provider.selectedModel === opt ? '1' : '0');
+          const nameSpan = document.createElement('span');
+          const m = /^(.*?)\s*\((Low|Medium|High|XHigh|Extra|Max)\)$/i.exec(opt.label);
+          nameSpan.textContent = m ? m[1] : opt.label;
+          const effSpan = document.createElement('span');
+          effSpan.textContent = m ? formatEffortText(m[2].toLowerCase(), m[2]) : 'fixed';
+          btn.appendChild(nameSpan);
+          btn.appendChild(effSpan);
+          btn.addEventListener('click', ev => {
+            ev.stopPropagation();
+            provider.setSelectedModel(opt);
+            setNativeMenuOpen(false);
+          });
+          nativeMenuItemsEl.appendChild(btn);
+        }
       }
 
       function setNativeMenuOpen(nextOpen) {
         provider.open = Boolean(nextOpen);
-        trigger.setAttribute('aria-expanded', provider.open ? 'true' : 'false');
-        if (nativeMenuEl) {
-          nativeMenuEl.setAttribute('data-open', provider.open ? '1' : '0');
-          if (provider.open) {
-            const rect = trigger.getBoundingClientRect();
-            nativeMenuEl.style.left = Math.max(12, Math.round(rect.left - 40)) + 'px';
-            nativeMenuEl.style.bottom = Math.max(12, Math.round(window.innerHeight - rect.top + 8)) + 'px';
-          }
+        for (const t of triggers) {
+          t.btn.setAttribute('aria-expanded', provider.open && activeNativeAnchor === t.btn ? 'true' : 'false');
+        }
+        nativeMenuEl.setAttribute('data-open', provider.open ? '1' : '0');
+        if (provider.open) {
+          renderNativeMenuItems();
+          const rect = activeNativeAnchor.getBoundingClientRect();
+          nativeMenuEl.style.left = Math.max(12, Math.min(window.innerWidth - 292, Math.round(rect.left - 40))) + 'px';
+          nativeMenuEl.style.bottom = Math.max(12, Math.round(window.innerHeight - rect.top + 8)) + 'px';
         }
       }
 
-      // Simulate real Antigravity Base UI Menu.Trigger opening on mousedown / pointerdown / keydown (bubble on #root/body)
+      function applyChromeLanguage(lang) {
+        currentUiLang = lang;
+        document.documentElement.lang = lang;
+        const c = UI_COPY[lang];
+        document.getElementById('heroTitle').textContent = c.heroTitle;
+        document.getElementById('heroSub').textContent = c.heroSub;
+        document.getElementById('composerInput').textContent = c.input1;
+        document.getElementById('composerInput2').textContent = c.input2;
+        nativeMenuTitleEl.textContent = c.menuTitle;
+        document.getElementById('btnEntrySlider').textContent = c.sliderFirst;
+        document.getElementById('btnEntryModel').textContent = c.modelFirst;
+        document.getElementById('btnPersistentToggle').textContent = c.persistent;
+        document.getElementById('btnDisableXHigh').textContent = c.disableExtra;
+        const rmBtn = document.getElementById('btnReducedMotion');
+        rmBtn.textContent = c.reducedMotion;
+        rmBtn.title = c.reducedMotionTitle;
+        rmBtn.setAttribute('aria-label', c.reducedMotionTitle);
+        document.getElementById('btnSplitPane').textContent = c.splitPane;
+        paintTriggers(provider.selectedModel);
+      }
+
       document.body.addEventListener('mousedown', ev => {
-        if (ev.target && trigger.contains(ev.target)) {
+        const hit = triggers.find(t => ev.target && t.btn.contains(ev.target));
+        if (hit) {
+          activeNativeAnchor = hit.btn;
           setNativeMenuOpen(!provider.open);
-        } else if (provider.open && nativeMenuEl && !nativeMenuEl.contains(ev.target)) {
+        } else if (provider.open && !nativeMenuEl.contains(ev.target)) {
           setNativeMenuOpen(false);
         }
       });
       document.body.addEventListener('keydown', ev => {
-        if (ev.target === trigger && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowDown')) {
+        if (triggers.some(t => ev.target === t.btn) && (ev.key === 'Enter' || ev.key === ' ' || ev.key === 'ArrowDown')) {
+          activeNativeAnchor = ev.target;
           setNativeMenuOpen(true);
         } else if (ev.key === 'Escape' && provider.open) {
           setNativeMenuOpen(false);
@@ -374,69 +700,101 @@
         isModelListLoading: false,
         setSelectedModel(opt) {
           provider.selectedModel = opt;
-          paintTrigger(opt);
+          paintTriggers(opt);
         },
       };
 
       const outerSetter = opt => {
         provider.selectedModel = opt;
-        paintTrigger(opt);
+        paintTriggers(opt);
       };
 
-      trigger['__reactFiber$workbench'] = {
-        memoizedProps: {},
-        return: {
-          memoizedProps: { value: provider },
+      for (const t of triggers) {
+        t.btn['__reactFiber$workbench'] = {
+          memoizedProps: {},
           return: {
-            memoizedProps: { setSelectedModel: outerSetter, setIsOpen: setNativeMenuOpen },
-            return: null,
+            memoizedProps: { value: provider },
+            return: {
+              memoizedProps: { setSelectedModel: outerSetter, setIsOpen: setNativeMenuOpen },
+              return: null,
+            },
           },
-        },
-      };
+        };
+      }
 
       window.__workbenchProvider = provider;
       window.__workbenchUpdateStatus = updateStatusLine;
-      window.__workbenchSetLang = lang => {
-        currentUiLang = lang;
-        paintTrigger(provider.selectedModel);
+      window.__workbenchSetLang = applyChromeLanguage;
+      window.__workbenchToggleCtx1M = () => {
+        ctx1MEnabled = !ctx1MEnabled;
+        paintTriggers(provider.selectedModel);
+        window.__ptmodCodexEffortSlider?.ensureAlive?.();
+        return ctx1MEnabled;
+      };
+      window.__workbenchToggleDisableXHigh = () => {
+        const opt = neon.get('xhigh');
+        opt.disabled = !opt.disabled;
+        window.__ptmodCodexEffortSlider?.ensureAlive?.();
+        return opt.disabled;
+      };
+      window.__workbenchSetReducedMotion = on => {
+        previewReducedMotion = Boolean(on);
+        document.documentElement.classList.toggle('preview-reduced-motion', previewReducedMotion);
+        window.__ptmodCodexEffortSlider?.applyConfig?.({});
       };
       window.__ptmodCodexSliderBridge = raw => {
         window.__workbenchLastBridge = raw;
+        const text = String(raw || '');
+        bridgeLogEl.textContent = 'bridge: ' + (text.length > 110 ? text.slice(0, 109) + '…' : text);
+        bridgeLogEl.title = text;
         setTimeout(updateStatusLine, 0);
       };
+
+      applyChromeLanguage('zh-CN');
     })();
   </script>
   <script src="/src/codex-effort-slider.js"></script>
   <script>
-    const setActive = (ids, activeId) => {
-      ids.forEach(id => document.getElementById(id).setAttribute('data-active', id === activeId ? '1' : '0'));
+    const setGroupActive = (ids, activeId) => {
+      ids.forEach(id => {
+        const el = document.getElementById(id);
+        const on = id === activeId;
+        el.setAttribute('data-active', on ? '1' : '0');
+        el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      });
     };
+    const setToggle = (id, on) => {
+      const el = document.getElementById(id);
+      el.setAttribute('data-active', on ? '1' : '0');
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+    };
+
     document.getElementById('btnLight').addEventListener('click', () => {
       document.documentElement.classList.remove('dark');
-      setActive(['btnLight', 'btnDark'], 'btnLight');
+      setGroupActive(['btnLight', 'btnDark'], 'btnLight');
       window.__ptmodCodexEffortSlider?.applyConfig({});
     });
     document.getElementById('btnDark').addEventListener('click', () => {
       document.documentElement.classList.add('dark');
-      setActive(['btnLight', 'btnDark'], 'btnDark');
+      setGroupActive(['btnLight', 'btnDark'], 'btnDark');
       window.__ptmodCodexEffortSlider?.applyConfig({});
     });
     document.getElementById('btnZh').addEventListener('click', () => {
-      setActive(['btnZh', 'btnEn'], 'btnZh');
+      setGroupActive(['btnZh', 'btnEn'], 'btnZh');
       window.__workbenchSetLang?.('zh-CN');
       window.__ptmodCodexEffortSlider?.applyConfig({ language: 'zh-CN' }, true);
     });
     document.getElementById('btnEn').addEventListener('click', () => {
-      setActive(['btnZh', 'btnEn'], 'btnEn');
+      setGroupActive(['btnZh', 'btnEn'], 'btnEn');
       window.__workbenchSetLang?.('en');
       window.__ptmodCodexEffortSlider?.applyConfig({ language: 'en' }, true);
     });
     document.getElementById('btnEntrySlider').addEventListener('click', () => {
-      setActive(['btnEntrySlider', 'btnEntryModel'], 'btnEntrySlider');
+      setGroupActive(['btnEntrySlider', 'btnEntryModel'], 'btnEntrySlider');
       window.__ptmodCodexEffortSlider?.applyConfig({ entryMode: 'slider-first' }, true);
     });
     document.getElementById('btnEntryModel').addEventListener('click', () => {
-      setActive(['btnEntrySlider', 'btnEntryModel'], 'btnEntryModel');
+      setGroupActive(['btnEntrySlider', 'btnEntryModel'], 'btnEntryModel');
       window.__ptmodCodexEffortSlider?.applyConfig({ entryMode: 'model-first' }, true);
     });
     document.getElementById('btnPersistentToggle').addEventListener('click', () => {
@@ -446,6 +804,31 @@
       else ctrl.activatePersistentMode(true);
       window.__workbenchUpdateStatus?.();
     });
+    document.getElementById('btnCtx1M').addEventListener('click', () => {
+      setToggle('btnCtx1M', window.__workbenchToggleCtx1M?.());
+    });
+    document.getElementById('btnDisableXHigh').addEventListener('click', () => {
+      setToggle('btnDisableXHigh', window.__workbenchToggleDisableXHigh?.());
+    });
+    document.getElementById('btnReducedMotion').addEventListener('click', ev => {
+      const next = ev.currentTarget.getAttribute('data-active') !== '1';
+      setToggle('btnReducedMotion', next);
+      window.__workbenchSetReducedMotion?.(next);
+    });
+    document.getElementById('btnSplitPane').addEventListener('click', ev => {
+      const grid = document.getElementById('composerGrid');
+      const next = grid.getAttribute('data-split') !== '1';
+      grid.setAttribute('data-split', next ? '1' : '0');
+      setToggle('btnSplitPane', next);
+      window.__ptmodCodexEffortSlider?.ensureAlive?.();
+    });
+
+    // Keep status bar pane & persistent labels live on local popover interactions
+    const portal = document.querySelector('.ptmod-ces-portal');
+    if (portal && typeof MutationObserver === 'function') {
+      const paneObs = new MutationObserver(() => window.__workbenchUpdateStatus?.());
+      paneObs.observe(portal, { attributes: true, attributeFilter: ['data-open', 'data-persistent', 'data-hidden'], subtree: true });
+    }
   </script>
 </body>
 </html>

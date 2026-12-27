@@ -16,6 +16,7 @@ const slider = sandbox.__ptmodCodexEffortSliderModule;
 class FakeStyle {
   constructor() { this._m = new Map(); }
   setProperty(k, v) { if (v === '' || v == null) this._m.delete(k); else this._m.set(k, String(v)); }
+  removeProperty(k) { this._m.delete(k); }
   getPropertyValue(k) { return this._m.get(k) || ''; }
 }
 function createStyleProxy() {
@@ -587,12 +588,23 @@ test('Reset Defaults truly clears modelEfforts and disables Persistent Mode with
   ctrl.start();
   try {
     trigger.dispatchEvent({ type: 'click', bubbles: true, shiftKey: false });
+    const rail = doc.querySelector('.ptmod-ces-rail');
+    rail.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+    assert.equal(ctrl.getState().settings.modelEfforts['Gemini Neon'], 'medium');
+
     ctrl.activatePersistentMode(false);
     assert.equal(ctrl.getState().persistentMode, true);
-    assert.equal(ctrl.getState().settings.modelEfforts['Gemini Neon'], 'xhigh');
+    assert.equal(ctrl.getState().activeEffort, 'xhigh');
+    assert.equal(ctrl.getState().settings.modelEfforts['Gemini Neon'], 'medium', 'Persistent Mode must preserve remembered normal effort');
+
+    ctrl.applyConfig({ persistentStrategy: 'strict-verify' }, false);
+    assert.equal(ctrl.getState().settings.persistentStrategy, 'strict-verify');
+    ctrl.applyConfig({ persistentStrategy: 'invalid-mode' }, false);
+    assert.equal(ctrl.getState().settings.persistentStrategy, 'strict-verify');
 
     ctrl.applyConfig({ reset: true }, true);
     assert.equal(ctrl.getState().persistentMode, false);
+    assert.equal(ctrl.getState().settings.persistentStrategy, 'recursive');
     assert.deepEqual({ ...ctrl.getState().settings.modelEfforts }, {});
   } finally {
     ctrl.dispose();
@@ -892,6 +904,161 @@ test('external native downgrade disarms ∞ Persistent truthfully, Space->Escape
     rail2.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
     await new Promise(r => setTimeout(r, 80));
     assert.equal(domFallbackOptClicked, true, 'DOM fallback must match human data-model-base when item.base is slug');
+  } finally {
+    ctrl.dispose();
+  }
+});
+
+test('Wave 2 a11y & focus retention: in-place prefs patching keeps focus, exposes role=switch/aria-checked/group/language, and labels prefs back button', () => {
+  const { doc, win, trigger } = createMockEnv({ navLang: 'en-US' });
+  const ctrl = slider.createController({ doc, win });
+  ctrl.start();
+  try {
+    trigger.dispatchEvent({ type: 'click', bubbles: true, shiftKey: false });
+    const portal = doc.querySelector('.ptmod-ces-portal');
+    assert.equal(portal.getAttribute('aria-label'), 'Model and reasoning effort');
+    assert.equal(doc.activeElement, doc.querySelector('.ptmod-ces-rail'), 'Click-open must move focus into dialog');
+
+    // Warning aria-live text stays empty while hidden, populates on top-tier jump, and clears on Escape/reset
+    const warnWrap = doc.querySelector('.ptmod-ces-warning');
+    const warnText = doc.querySelector('.ptmod-ces-warning-text');
+    assert.equal(warnWrap.getAttribute('aria-hidden'), 'true');
+    assert.equal(warnText.textContent, '');
+    doc.querySelector('.ptmod-ces-rail').dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true });
+    assert.equal(warnWrap.getAttribute('aria-hidden'), 'false');
+    assert.equal(warnText.textContent, 'Consumes usage limits faster');
+    doc.querySelector('.ptmod-ces-tool-right').dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(warnWrap.getAttribute('aria-hidden'), 'true');
+    assert.equal(warnText.textContent, '');
+
+    // Open Inline Preferences via toolbar button -> focuses prefsBackBtn, labeled properly
+    doc.querySelector('.ptmod-ces-tool-left').dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(ctrl.getState().pane, 'prefs');
+    const prefsBackBtn = doc.querySelector('.ptmod-ces-prefs-pane .ptmod-ces-back-btn');
+    assert.equal(prefsBackBtn.getAttribute('aria-label'), 'Back');
+    assert.equal(doc.activeElement, prefsBackBtn);
+
+    // 4 segmented groups (entryMode, motion, reachedTicks, language) with role=group & aria-label
+    const segs = doc.querySelectorAll('.ptmod-ces-seg');
+    assert.equal(segs.length, 4);
+    assert.ok(segs.every(s => s.getAttribute('role') === 'group' && s.getAttribute('aria-label')));
+    assert.equal(doc.querySelector('.ptmod-ces-version-cap').textContent, 'v1.3.0');
+    assert.ok(doc.getElementById('ptmod-ces-styles').textContent.includes('.ptmod-ces-filter-wrap{padding:0 10px 7px;margin-bottom:2px;border-bottom:1px solid'));
+
+    // Clicking a switch retains exact DOM identity & keyboard focus and updates aria-checked
+    const switches = doc.querySelectorAll('.ptmod-ces-toggle-row');
+    assert.equal(switches.length, 5);
+    const sparkleSwitch = switches[1];
+    assert.equal(sparkleSwitch.getAttribute('role'), 'switch');
+    assert.equal(sparkleSwitch.getAttribute('aria-checked'), 'true');
+    sparkleSwitch.focus();
+    sparkleSwitch.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(doc.activeElement, sparkleSwitch, 'In-place prefs patching must keep focus on clicked switch');
+    assert.equal(sparkleSwitch.getAttribute('aria-checked'), 'false');
+
+    // Clicking inline Language button (中文) keeps focus & translates labels live
+    const langBtns = segs[3].querySelectorAll('.ptmod-ces-seg-btn');
+    langBtns[1].focus();
+    langBtns[1].dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(doc.activeElement, langBtns[1], 'In-place prefs patching must keep focus on clicked seg button');
+    assert.equal(prefsBackBtn.getAttribute('aria-label'), '返回');
+    assert.equal(ctrl.getState().settings.language, 'zh-CN');
+  } finally {
+    ctrl.dispose();
+  }
+});
+
+test('Wave 2 listbox nav, >=10-model filter, multi-trigger disarm, zh-CN quota/Custom i18n, and enriched Persistent valuetext', () => {
+  const { doc, win, trigger, effSpan, provider, neonMap } = createMockEnv({ navLang: 'zh-CN' });
+  // Add a second split-pane trigger sharing the same Fiber provider
+  const trigger2 = doc.createElement('button');
+  trigger2.setAttribute('data-testid', 'model-selector-trigger');
+  const outer2 = doc.createElement('span');
+  // Mimic real React TextNode + opacity-70 effort span structure
+  const rawBase2 = Object.assign(doc.createElement('#TEXT'), { nodeType: 3, _text: 'Gemini Neon ' });
+  const effSpan2 = doc.createElement('span');
+  effSpan2.className = 'opacity-70';
+  effSpan2.textContent = '高';
+  outer2.appendChild(rawBase2);
+  outer2.appendChild(effSpan2);
+  trigger2.appendChild(outer2);
+  trigger2['__reactFiber$mock'] = trigger['__reactFiber$mock'];
+  doc.body.appendChild(trigger2);
+  win.getComputedStyle = () => ({ fontSize: '12px' });
+
+  // Add 8 extra custom models (total 11 >= 10) + exhausted quota model for zh-CN i18n verification
+  const exhausted = {
+    label: 'Quota Test Model',
+    value: 'quota-test',
+    isCustom: true,
+    quotaInfo: { remainingFraction: 0 },
+  };
+  provider.customModels = [exhausted];
+  for (let i = 1; i <= 7; i += 1) {
+    provider.customModels.push({ label: `Custom Model ${i}`, value: `cm-${i}`, isCustom: true });
+  }
+
+  const ctrl = slider.createController({ doc, win });
+  ctrl.start();
+  try {
+    // 1. Trigger font-size mirrored cleanly when Persistent arms; sibling trigger cleared on external downgrade
+    trigger.dispatchEvent({ type: 'click', bubbles: true, shiftKey: false });
+    ctrl.activatePersistentMode(false);
+    assert.equal(effSpan.style.getPropertyValue('--ptmod-ces-trigger-fs'), '12px');
+    assert.equal(effSpan2.getAttribute('data-ptmod-ces-effort-badge'), 'persistent');
+    assert.ok(doc.querySelector('.ptmod-ces-rail').getAttribute('aria-valuetext').includes('极高'));
+
+    // External downgrade via native menu (Shift+Click clears optimistic window) must disarm and strip badge on sibling trigger2 too
+    ctrl.closePopover(false);
+    trigger.dispatchEvent({ type: 'pointerdown', button: 0, bubbles: true, shiftKey: true });
+    provider.selectedModel = neonMap.get('low');
+    effSpan.textContent = '低';
+    ctrl.ensureAlive();
+    assert.equal(ctrl.getState().persistentMode, false);
+    assert.equal(effSpan.hasAttribute('data-ptmod-ces-effort-badge'), false);
+    assert.equal(effSpan2.hasAttribute('data-ptmod-ces-effort-badge'), false);
+
+    // 2. Model list >=10 shows filter input, ArrowDown/Home/End roving focus, zh-CN Custom badge & quota warning, Escape clears filter first
+    ctrl.applyConfig({ entryMode: 'model-first' }, false);
+    ctrl.closePopover(false);
+    trigger.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true, shiftKey: false });
+    assert.equal(ctrl.getState().pane, 'models');
+    const filterWrap = doc.querySelector('.ptmod-ces-filter-wrap');
+    const filterInput = doc.querySelector('.ptmod-ces-filter-input');
+    assert.equal(filterWrap.style.display, 'block');
+    assert.equal(doc.querySelector('.ptmod-ces-models-scroll').getAttribute('aria-label'), '可用模型');
+
+    const firstRows = doc.querySelectorAll('.ptmod-ces-model-row');
+    assert.equal(doc.activeElement, firstRows[0], 'model-first open must focus active row');
+    const listbox = doc.querySelector('.ptmod-ces-models-scroll');
+    listbox.dispatchEvent({ type: 'keydown', key: 'ArrowDown', bubbles: true });
+    assert.equal(doc.activeElement, firstRows[1]);
+    listbox.dispatchEvent({ type: 'keydown', key: 'End', bubbles: true });
+    assert.equal(doc.activeElement, firstRows[firstRows.length - 1]);
+    listbox.dispatchEvent({ type: 'keydown', key: 'Home', bubbles: true });
+    assert.equal(doc.activeElement, firstRows[0]);
+
+    // Check zh-CN Custom badge & quota warning ARIA label on exhausted model
+    const qRow = firstRows.find(r => r.textContent.includes('Quota Test Model'));
+    assert.ok(qRow);
+    assert.equal(qRow.querySelector('.ptmod-ces-badge').textContent, '自定义');
+    const warnDot = qRow.querySelector('.ptmod-ces-warn-dot');
+    assert.equal(warnDot.getAttribute('tabindex'), '0');
+    assert.ok(warnDot.getAttribute('aria-label').includes('已达额度上限'));
+
+    // Filter narrows rows; Escape clears filter without closing pane
+    filterInput.value = 'Quota Test';
+    filterInput.dispatchEvent({ type: 'input', bubbles: true });
+    assert.equal(doc.querySelectorAll('.ptmod-ces-model-row').length, 1);
+    doc.body.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+    assert.equal(ctrl.getState().pane, 'models');
+    assert.equal(filterInput.value, '');
+    assert.ok(doc.querySelectorAll('.ptmod-ces-model-row').length >= 10);
+
+    // 3. Dispose cleans --ptmod-ces-trigger-fs as well
+    ctrl.activatePersistentMode(false);
+    ctrl.dispose();
+    assert.equal(effSpan.style.getPropertyValue('--ptmod-ces-trigger-fs'), '');
   } finally {
     ctrl.dispose();
   }

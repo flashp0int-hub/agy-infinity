@@ -1,0 +1,82 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        node: [22]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Check bundle sync
+        run: npm run sync:check
+
+      - name: Run integrity, security & syntax audit
+        run: npm run check
+
+      - name: Run test suite
+        run: npm test
+
+      - name: Smoke test install, status, doctor & safe uninstall
+        shell: bash
+        run: |
+          set -euo pipefail
+          export AGY_PLUGINS_DIR="$RUNNER_TEMP/agy-smoke-plugins"
+          export AGY_PLUGIN_DATA_DIR="$RUNNER_TEMP/agy-smoke-data"
+          PLUGIN_DIR="$AGY_PLUGINS_DIR/agy-powertools-mods-codex-effort-slider"
+          rm -rf "$AGY_PLUGINS_DIR" "$AGY_PLUGIN_DATA_DIR"
+
+          node scripts/install.mjs --dry-run
+          test ! -e "$PLUGIN_DIR"
+
+          node scripts/install.mjs
+          node scripts/install.mjs --status
+          node scripts/doctor.mjs --json
+
+          mkdir -p "$AGY_PLUGIN_DATA_DIR"
+          printf '{"v":1,"enabled":true}\n' > "$AGY_PLUGIN_DATA_DIR/settings.json"
+
+          # Verify unknown flags and unsafe data dirs fail closed
+          if node scripts/uninstall.mjs --keep-setting 2>/dev/null; then
+            echo "Expected uninstall to reject unknown flag --keep-setting" >&2
+            exit 1
+          fi
+          if AGY_PLUGIN_DATA_DIR="$RUNNER_TEMP/unsafe-dir" node scripts/uninstall.mjs 2>/dev/null; then
+            echo "Expected uninstall to reject unsafe AGY_PLUGIN_DATA_DIR" >&2
+            exit 1
+          fi
+
+          node scripts/uninstall.mjs --keep-settings
+          test ! -e "$PLUGIN_DIR"
+          test -f "$AGY_PLUGIN_DATA_DIR/settings.json"
+
+          node scripts/install.mjs
+          node scripts/uninstall.mjs --dry-run
+          test -d "$PLUGIN_DIR"
+          test -f "$AGY_PLUGIN_DATA_DIR/settings.json"
+
+          node scripts/uninstall.mjs
+          test ! -e "$PLUGIN_DIR"
+          test ! -e "$AGY_PLUGIN_DATA_DIR"
