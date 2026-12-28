@@ -5,7 +5,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { evaluateHookEvent, isExecutedDirectly, isExplicitUserCancel } from '../scripts/persistent-hook.mjs';
+import {
+  QUOTA_ERROR_RE,
+  buildPreInvocationPrompt,
+  buildStopContinuationReason,
+  evaluateHookEvent,
+  hasRuntimeError,
+  isExecutedDirectly,
+  isExplicitUserCancel,
+} from '../scripts/persistent-hook.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const hookScript = join(__dirname, '..', 'scripts', 'persistent-hook.mjs');
@@ -340,4 +348,149 @@ test('CLI handles concurrent conversations without clobbering sessions and norma
   } finally {
     rmSync(tmpData, { recursive: true, force: true });
   }
+});
+
+test('Hook enforces deterministic activationId when missing on disk, recovers from corrupt/oversized files, and handles non-string errors & underscore quota enums', () => {
+  // Underscore-delimited quota/rate-limit enums match cleanly
+  for (const token of ['QUOTA_EXCEEDED', 'RESOURCE_EXHAUSTED', 'RATE_LIMIT_EXCEEDED', 'HTTP_429', '额度耗尽']) {
+    assert.equal(QUOTA_ERROR_RE.test(token), true, `QUOTA_ERROR_RE must match ${token}`);
+  }
+
+  // Non-string error values fail closed and classify quota vs runtime error
+  assert.equal(hasRuntimeError({ code: 429, message: 'quota exhausted' }), true);
+  assert.equal(hasRuntimeError(500), true);
+  assert.equal(hasRuntimeError(true), true);
+  assert.equal(hasRuntimeError({}), false);
+  assert.equal(hasRuntimeError(null), false);
+
+  const cfg = { enabled: true, enablePersistentMode: true, persistentMode: true, persistentActivatedAt: 7000, persistentMaxRounds: 5, persistentStrategy: 'strict-verify' };
+  const quotaObjRes = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 'q1', rootConversationId: 'q1', terminationReason: 'NO_TOOL_CALL', fullyIdle: true, error: { code: 429, message: 'rate limit exceeded' } },
+    { config: cfg, sessions: {}, lang: 'en', now: 8000 }
+  );
+  assert.deepEqual(quotaObjRes.output, {});
+  assert.equal(quotaObjRes.nextSessions.q1.haltedReason, 'quota_exhausted');
+
+  const rtObjRes = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 'e1', rootConversationId: 'e1', terminationReason: 'NO_TOOL_CALL', fullyIdle: true, error: { message: 'socket closed' } },
+    { config: cfg, sessions: {}, lang: 'en', now: 8000 }
+  );
+  assert.deepEqual(rtObjRes.output, {});
+  assert.equal(rtObjRes.nextSessions.e1.haltedReason, 'runtime_error');
+
+  // TERMINAL_STEP_TYPE hard stops; MAX_INVOCATIONS continues with Round N / M and strategy focus
+  const termStep = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 't1', rootConversationId: 't1', terminationReason: 'TERMINAL_STEP_TYPE', fullyIdle: true },
+    { config: cfg, sessions: {}, lang: 'en', now: 8000 }
+  );
+  assert.deepEqual(termStep.output, {});
+  assert.equal(termStep.nextSessions.t1.haltedReason, 'hard_stop:TERMINAL_STEP_TYPE');
+
+  const maxInv = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 'm1', rootConversationId: 'm1', terminationReason: 'MAX_INVOCATIONS', fullyIdle: true },
+    { config: cfg, sessions: {}, lang: 'en', now: 8000 }
+  );
+  assert.equal(maxInv.output.decision, 'continue');
+  assert.ok(maxInv.output.reason.includes('Round #1 / 5'));
+  assert.ok(maxInv.output.reason.includes('Strict Verify'));
+
+  // Strategy prompts in zh-CN and en
+  assert.ok(buildPreInvocationPrompt('zh-CN', 'ui-polish').includes('界面打磨'));
+  assert.ok(buildStopContinuationReason(3, 'zh-CN', { maxRounds: 10, strategy: 'recursive' }).includes('第 3 / 10 轮'));
+
+  // CLI with missing persistentActivatedAt keeps deterministic activationId=1 across invocations
+  const tmpData = mkdtempSync(join(tmpdir(), 'ptmod-hook-det-'));
+  try {
+    writeFileSync(join(tmpData, 'settings.json'), JSON.stringify({
+      v: 1,
+      enabled: true,
+      enablePersistentMode: true,
+      persistentMode: true,
+      persistentMaxRounds: 2,
+      language: 'en',
+    }), 'utf8');
+
+    const r1 = runHookCli(JSON.stringify({ hookEventName: 'Stop', conversationId: 'det', rootConversationId: 'det', terminationReason: 'NO_TOOL_CALL', fullyIdle: true }), tmpData);
+    assert.equal(JSON.parse(r1.stdout).decision, 'continue');
+    assert.ok(JSON.parse(r1.stdout).reason.includes('Round #1 / 2'));
+
+    const r2 = runHookCli(JSON.stringify({ hookEventName: 'Stop', conversationId: 'det', rootConversationId: 'det', terminationReason: 'NO_TOOL_CALL', fullyIdle: true }), tmpData);
+    assert.equal(JSON.parse(r2.stdout).decision, 'continue');
+    assert.ok(JSON.parse(r2.stdout).reason.includes('Round #2 / 2'));
+
+    const r3 = runHookCli(JSON.stringify({ hookEventName: 'Stop', conversationId: 'det', rootConversationId: 'det', terminationReason: 'NO_TOOL_CALL', fullyIdle: true }), tmpData);
+    assert.deepEqual(JSON.parse(r3.stdout), {}, '3rd call must stop at persistentMaxRounds=2 even without persistentActivatedAt in settings.json');
+
+    const saved = JSON.parse(readFileSync(join(tmpData, 'persistent-sessions.json'), 'utf8'));
+    assert.equal(saved.sessions.det.activationId, 1);
+    assert.equal(saved.sessions.det.haltedReason, 'max_rounds');
+
+    // Corrupt sessions file recovers cleanly; corrupt/oversized settings file fails open
+    writeFileSync(join(tmpData, 'persistent-sessions.json'), '{not-json', 'utf8');
+    const rec = runHookCli(JSON.stringify({ hookEventName: 'Stop', conversationId: 'det2', rootConversationId: 'det2', terminationReason: 'NO_TOOL_CALL', fullyIdle: true }), tmpData);
+    assert.equal(JSON.parse(rec.stdout).decision, 'continue');
+
+    writeFileSync(join(tmpData, 'settings.json'), 'x'.repeat(600 * 1024), 'utf8');
+    const bigCfg = runHookCli(JSON.stringify({ hookEventName: 'Stop', conversationId: 'det3', rootConversationId: 'det3', terminationReason: 'NO_TOOL_CALL', fullyIdle: true }), tmpData);
+    assert.equal(bigCfg.status, 0);
+    assert.deepEqual(JSON.parse(bigCfg.stdout), {});
+  } finally {
+    rmSync(tmpData, { recursive: true, force: true });
+  }
+});
+
+test('Hook respects paused/cancelled PreInvocation, tuned sustained-spin guard, anchored cancel phrases, and active-first pruning', () => {
+  // Extended cancel phrases match standalone commands without false-positiving prose or unrelated /stop targets
+  for (const yes of ['/stop', '/stop!', '/stop persistent', '/stop persistent mode', 'Please stop persistent mode。', 'pause persistent mode', 'deactivate persistent mode', '/pause', '/stop_persistent', '/cancel', '/cancel_persistent', '关掉持续模式', '暂停持续模式', '别再持续模式了', 'stop ∞ mode']) {
+    assert.equal(isExplicitUserCancel(yes), true, `Expected cancel match for: ${yes}`);
+  }
+  for (const no of ['/stop the dev server', 'Write a unit test for stop persistent mode button', 'Please pause the video player', '/pause the timer', '不要改动这个文件', 'stop persistent mode and run tests']) {
+    assert.equal(isExplicitUserCancel(no), false, `Expected NO cancel match for: ${no}`);
+  }
+
+  const cfg = { enabled: true, enablePersistentMode: true, persistentMode: true, persistentActivatedAt: 9001, persistentMaxRounds: 0 };
+
+  // Paused session blocks both PreInvocation and Stop
+  const pausedSessions = { p1: { activationId: 9001, injected: false, cancelled: false, paused: true, rounds: 1, updatedAtMs: 1000 } };
+  assert.deepEqual(evaluateHookEvent({ hookEventName: 'PreInvocation', conversationId: 'p1', rootConversationId: 'p1' }, { config: cfg, sessions: pausedSessions, now: 2000 }).output, {});
+  assert.deepEqual(evaluateHookEvent({ hookEventName: 'Stop', conversationId: 'p1', rootConversationId: 'p1', terminationReason: 'NO_TOOL_CALL', fullyIdle: true }, { config: cfg, sessions: pausedSessions, now: 2000 }).output, {});
+
+  // Cancelled PreInvocation returns {} without mutating
+  const cancelledSessions = { c1: { activationId: 9001, injected: false, cancelled: true, rounds: 1, updatedAtMs: 1000 } };
+  const cPre = evaluateHookEvent({ hookEventName: 'PreInvocation', conversationId: 'c1', rootConversationId: 'c1' }, { config: cfg, sessions: cancelledSessions, now: 2000 });
+  assert.deepEqual(cPre.output, {});
+  assert.equal(cPre.mutated, false);
+
+  // Sustained slow-loop breaker trips on 16th stop within 60s (15 continuations at 3.5s spacing)
+  let sess = {};
+  let now = 100_000;
+  for (let i = 0; i < 15; i += 1) {
+    const res = evaluateHookEvent(
+      { hookEventName: 'Stop', conversationId: 'slowspin', rootConversationId: 'slowspin', terminationReason: 'NO_TOOL_CALL', fullyIdle: true },
+      { config: cfg, sessions: sess, lang: 'en', now }
+    );
+    assert.equal(res.output.decision, 'continue', `Round ${i + 1} should continue before 15/60s cap`);
+    sess = res.nextSessions;
+    now += 3500; // >3s so rapid-spin breaker does NOT fire
+  }
+  const halted = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 'slowspin', rootConversationId: 'slowspin', terminationReason: 'NO_TOOL_CALL', fullyIdle: true },
+    { config: cfg, sessions: sess, lang: 'en', now }
+  );
+  assert.deepEqual(halted.output, {}, '16th stop inside 60s must trip sustained_spin guard');
+  assert.equal(halted.nextSessions.slowspin.haltedReason, 'sustained_spin');
+
+  // Pruning prefers keeping older active session ahead of newer cancelled sessions when exceeding 50 entries
+  const many = {};
+  many.keepActive = { activationId: 9001, injected: true, cancelled: false, paused: false, rounds: 2, updatedAtMs: 1 };
+  for (let i = 0; i < 50; i += 1) {
+    many[`old-cancel-${i}`] = { activationId: 9001, injected: true, cancelled: true, rounds: 0, updatedAtMs: 1000 + i };
+  }
+  const pruned = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 'new-active', rootConversationId: 'new-active', terminationReason: 'NO_TOOL_CALL', fullyIdle: true },
+    { config: cfg, sessions: many, lang: 'en', now: 200_000 }
+  );
+  assert.equal(Object.keys(pruned.nextSessions).length, 50);
+  assert.ok(Object.hasOwn(pruned.nextSessions, 'keepActive'), 'Active session must outrank newer cancelled sessions during pruning');
+  assert.ok(Object.hasOwn(pruned.nextSessions, 'new-active'));
 });

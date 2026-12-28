@@ -1,5 +1,5 @@
 /**
- * agy-powertools-mods-codex-effort-slider — Renderer UI Engine (v1.2.0)
+ * agy-powertools-mods-codex-effort-slider — Renderer UI Engine (v1.3.0)
  *
  * Non-intrusive, pure DOM API (zero innerHTML / outerHTML / eval / network)
  * 1:1 Codex-style model selector, luminous reasoning-effort slider, and
@@ -29,7 +29,7 @@
   var SETTINGS_EVENT = 'ptmod:codex-effort-slider:settings';
   var BUNDLE_VERSION = (root && root[CONFIG_KEY] && typeof root[CONFIG_KEY].bundleVersion === 'string')
     ? root[CONFIG_KEY].bundleVersion
-    : '1.2.0';
+    : '1.3.0';
 
   /* ── Exact 2026 Official Codex Geometry & Motion Constants ─────────────── */
   var POPOVER_WIDTH = 296;
@@ -68,12 +68,21 @@
       selectModel: '选择模型',
       selectEffort: '选择强度',
       reasoningEffort: '思考强度',
+      dialogLabel: '模型与思考强度',
+      modelsListLabel: '可用模型',
       resetDefault: '重置为默认',
       quotaWarning: '更快消耗使用额度',
+      quotaResetAt: '{label} 的额度将于 {time} 重置',
+      quotaReached: '{label} 已达额度上限',
+      customBadge: '自定义',
+      filterPlaceholder: '筛选模型…',
+      noMatchingModels: '无匹配模型',
       persistentTitle: '持续',
       persistentTooltip: '持续模式',
       persistentBadge: '∞ 持续',
       persistentAria: '持续模式（最高档位循环自审直至 5h 额度耗尽）',
+      persistentValueText: '持续模式（锁定最高原生档位并循环自审）',
+      persistentValueTextWithEffort: '持续模式（已锁定 {effort} 并循环自审）',
       persistentFixedToggle: '持续模式',
       preferences: '滑块设置',
       viewUsage: '查看额度',
@@ -92,6 +101,10 @@
       ticksCodex: '原版',
       ticksDim: '柔和',
       ticksHidden: '隐藏已过',
+      languageLabel: '界面语言',
+      langAuto: '自动',
+      langZh: '中文',
+      langEn: 'EN',
       togglesLabel: '细节与模式',
       togglePersistent: '持续模式 ∞ 按钮',
       toggleSparkles: '最高档极光与星尘',
@@ -116,12 +129,21 @@
       selectModel: 'Select model',
       selectEffort: 'Select effort',
       reasoningEffort: 'Reasoning effort',
+      dialogLabel: 'Model and reasoning effort',
+      modelsListLabel: 'Available models',
       resetDefault: 'Reset to default',
       quotaWarning: 'Consumes usage limits faster',
+      quotaResetAt: 'Quota for {label} resets at {time}',
+      quotaReached: 'Quota reached for {label}',
+      customBadge: 'Custom',
+      filterPlaceholder: 'Filter models…',
+      noMatchingModels: 'No matching models',
       persistentTitle: 'Persistent',
       persistentTooltip: 'Persistent',
       persistentBadge: '∞ Persistent',
       persistentAria: 'Persistent mode (max native effort + recursive self-review until 5h quota)',
+      persistentValueText: 'Persistent mode (locked to highest native effort with recursive self-review)',
+      persistentValueTextWithEffort: 'Persistent mode (locked to {effort} with recursive self-review)',
       persistentFixedToggle: 'Persistent',
       preferences: 'Slider preferences',
       viewUsage: 'View Usage',
@@ -140,6 +162,10 @@
       ticksCodex: 'Codex',
       ticksDim: 'Uniform',
       ticksHidden: 'Hide passed',
+      languageLabel: 'Language',
+      langAuto: 'Auto',
+      langZh: '中文',
+      langEn: 'EN',
       togglesLabel: 'Details & modes',
       togglePersistent: 'Persistent mode (∞)',
       toggleSparkles: 'Top-tier aurora & sparkles',
@@ -176,6 +202,7 @@
     persistentMode: false,
     persistentActivatedAt: 0,
     persistentMaxRounds: 0,
+    persistentStrategy: 'recursive',
     language: 'auto',
     effectiveLanguage: '',
     modelEfforts: {},
@@ -404,6 +431,9 @@
     if (typeof src.persistentMaxRounds === 'number' && Number.isInteger(src.persistentMaxRounds) && src.persistentMaxRounds >= 0 && src.persistentMaxRounds <= 500) {
       out.persistentMaxRounds = src.persistentMaxRounds;
     }
+    if (src.persistentStrategy === 'recursive' || src.persistentStrategy === 'strict-verify' || src.persistentStrategy === 'ui-polish') {
+      out.persistentStrategy = src.persistentStrategy;
+    }
     if (src.language === 'auto' || src.language === 'zh-CN' || src.language === 'en') out.language = src.language;
     if (src.effectiveLanguage === '' || src.effectiveLanguage === 'zh-CN' || src.effectiveLanguage === 'en') {
       out.effectiveLanguage = src.effectiveLanguage;
@@ -425,13 +455,13 @@
     '[data-testid="model-selector-trigger"][data-ptmod-ces-open="1"]{position:relative!important;background:var(--secondary,rgba(15,23,42,.06))!important;border-radius:9999px!important}',
     '.dark [data-testid="model-selector-trigger"][data-ptmod-ces-open="1"],[data-theme="dark"] [data-testid="model-selector-trigger"][data-ptmod-ces-open="1"],body[data-agy-theme="dark"] [data-testid="model-selector-trigger"][data-ptmod-ces-open="1"]{background:var(--secondary,rgba(255,255,255,.10))!important}',
     '[data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]>*{opacity:0!important;transition:opacity .12s ease}',
-    '[data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after{content:attr(data-ptmod-ces-open-label) ' + CHEVRON_SVG_LIGHT + ';position:absolute;inset:0;padding:0 10px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:12.5px;font-weight:500;color:var(--muted-foreground,#6b7280);pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '[data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after{content:attr(data-ptmod-ces-open-label) ' + CHEVRON_SVG_LIGHT + ';position:absolute;inset:0;max-width:100%;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:12.5px;font-weight:500;color:var(--muted-foreground,#5b6270);pointer-events:none;white-space:nowrap;overflow:hidden}',
     '.dark [data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after,[data-theme="dark"] [data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after,body[data-agy-theme="dark"] [data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after{content:attr(data-ptmod-ces-open-label) ' + CHEVRON_SVG_DARK + ';color:var(--muted-foreground,#a1a1aa)}',
-    '[data-ptmod-ces-effort-badge="top"]{color:#7c3aed!important;opacity:1!important;font-weight:500}',
+    '[data-ptmod-ces-effort-badge="top"]{color:#6f4ce6!important;opacity:1!important;font-weight:500}',
     '.dark [data-ptmod-ces-effort-badge="top"],[data-theme="dark"] [data-ptmod-ces-effort-badge="top"],body[data-agy-theme="dark"] [data-ptmod-ces-effort-badge="top"]{color:#ae7eff!important;opacity:1!important}',
     /* Non-destructive Persistent badge on closed composer pill (inline baseline preserves React TextNode untouched) */
     '[data-ptmod-ces-effort-badge="persistent"]{font-size:0!important;line-height:inherit!important;opacity:1!important;display:inline!important;vertical-align:baseline!important}',
-    '[data-ptmod-ces-effort-badge="persistent"]::after{content:attr(data-ptmod-ces-persistent-label);font-size:13px;line-height:inherit;font-weight:500;vertical-align:baseline;color:#6d3fd8;letter-spacing:-0.01em;white-space:nowrap}',
+    '[data-ptmod-ces-effort-badge="persistent"]::after{content:attr(data-ptmod-ces-persistent-label);font-size:var(--ptmod-ces-trigger-fs,13px);line-height:inherit;font-weight:500;vertical-align:baseline;color:#6d3fd8;letter-spacing:-0.01em;white-space:nowrap}',
     '.dark [data-ptmod-ces-effort-badge="persistent"]::after,[data-theme="dark"] [data-ptmod-ces-effort-badge="persistent"]::after,body[data-agy-theme="dark"] [data-ptmod-ces-effort-badge="persistent"]::after{color:#b68eff}',
     'html[data-ptmod-ces-cloaked="1"] [data-testid="model-selector-panel"],html[data-ptmod-ces-cloaked="1"] [role="menu"]:has([data-testid="model-selector-panel"]),html[data-ptmod-ces-cloaked="1"] [role="menu"][data-ptmod-ces-native-cloak="1"]{opacity:0!important;pointer-events:none!important;visibility:hidden!important}',
 
@@ -443,11 +473,14 @@
     '.ptmod-ces-portal *,.ptmod-ces-portal *::before,.ptmod-ces-portal *::after{box-sizing:border-box}',
     ':where(.ptmod-ces-portal button){font:inherit;border:0;margin:0;padding:0;background:transparent;color:inherit;cursor:pointer;outline:none}',
     ':where(.ptmod-ces-portal button:disabled){cursor:default;opacity:.38}',
-    '.ptmod-ces-portal button:focus-visible,.ptmod-ces-rail:focus-visible{outline:2px solid rgba(59,130,246,.58);outline-offset:2px}',
+    '.ptmod-ces-portal button:focus-visible,.ptmod-ces-filter-input:focus-visible,.ptmod-ces-warn-dot:focus-visible,.ptmod-ces-badge:focus-visible{outline:2px solid rgba(15,23,42,.34);outline-offset:2px}',
+    '.ptmod-ces-portal[data-theme="dark"] button:focus-visible,.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-filter-input:focus-visible,.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-warn-dot:focus-visible,.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-badge:focus-visible{outline-color:rgba(255,255,255,.42)}',
+    '.ptmod-ces-portal .ptmod-ces-model-row:focus-visible,.ptmod-ces-portal .ptmod-ces-toggle-row:focus-visible,.ptmod-ces-portal .ptmod-ces-seg-btn:focus-visible,.ptmod-ces-portal .ptmod-ces-filter-input:focus-visible{outline-offset:-2px}',
+    '.ptmod-ces-rail:focus-visible{outline:2px solid rgba(29,105,221,.55);outline-offset:2px}',
     '.ptmod-ces-portal[data-top-tier="1"] .ptmod-ces-rail:focus-visible,.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-rail:focus-visible{outline-color:rgba(147,102,255,.65)}',
 
     /* Card surface (21px concentric corners, warm charcoal Dark & crisp neutral Light) */
-    '.ptmod-ces-card{position:relative;width:100%;height:var(--ptmod-ces-h,' + EFFORT_PANE_HEIGHT + 'px);max-height:min(452px,calc(100vh - 32px));border-radius:21px;background:rgba(255,255,255,.97);color:#111827;border:1px solid rgba(0,0,0,.08);box-shadow:0 10px 30px -4px rgba(0,0,0,.10),0 2px 8px -2px rgba(0,0,0,.05);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%);overflow:hidden;transition:height .20s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease}',
+    '.ptmod-ces-card{position:relative;width:100%;height:var(--ptmod-ces-h,' + EFFORT_PANE_HEIGHT + 'px);max-height:min(472px,calc(100vh - 32px));border-radius:21px;background:rgba(255,255,255,.97);color:#111827;border:1px solid rgba(0,0,0,.08);box-shadow:0 10px 30px -4px rgba(0,0,0,.10),0 2px 8px -2px rgba(0,0,0,.05);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%);overflow:hidden;transition:height .20s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease}',
     '.ptmod-ces-portal[data-theme="dark"]{color-scheme:dark}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-card{background:rgba(38,38,41,.97);color:#f4f4f5;border:1px solid rgba(255,255,255,.12);box-shadow:0 16px 40px -4px rgba(0,0,0,.58),0 4px 14px -2px rgba(0,0,0,.36)}',
 
@@ -457,7 +490,7 @@
 
     /* ── Effort Pane (116px height, symmetric 16px side/bottom/gap rhythm) ── */
     '.ptmod-ces-effort-pane{height:' + EFFORT_PANE_HEIGHT + 'px}',
-    '.ptmod-ces-tool-btn{position:absolute;top:12px;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#6b7280;transition:background-color .12s ease,color .12s ease,opacity .18s ease}',
+    '.ptmod-ces-tool-btn{position:absolute;top:12px;width:30px;height:30px;border-radius:9px;display:flex;align-items:center;justify-content:center;color:#5b6270;transition:background-color .12s ease,color .12s ease,opacity .18s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-tool-btn{color:#a1a1aa}',
     '.ptmod-ces-tool-btn:hover:not(:disabled){background:rgba(15,23,42,.06);color:#111827}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-tool-btn:hover:not(:disabled){background:rgba(255,255,255,.09);color:#f4f4f5}',
@@ -469,7 +502,7 @@
     '.ptmod-ces-header-btn{position:absolute;left:50%;transform:translateX(-50%);top:10px;height:48px;width:max-content;min-width:96px;max-width:calc(100% - 96px);padding:4px 14px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;transition:background-color .12s ease,opacity .18s ease}',
     '.ptmod-ces-header-btn:hover{background:rgba(15,23,42,.055)}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-header-btn:hover{background:rgba(255,255,255,.085)}',
-    '.ptmod-ces-effort-title{display:inline-flex;align-items:center;justify-content:center;gap:4px;max-width:100%;overflow:hidden;font-size:16px;font-weight:500;line-height:21px;letter-spacing:-0.01em;color:#2478f6;transition:color .16s ease}',
+    '.ptmod-ces-effort-title{display:inline-flex;align-items:center;justify-content:center;gap:4px;max-width:100%;overflow:hidden;font-size:16px;font-weight:500;line-height:21px;letter-spacing:-0.01em;color:#1d69dd;transition:color .16s ease}',
     '.ptmod-ces-effort-title>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-effort-title{color:#3b95ff}',
     '.ptmod-ces-portal[data-top-tier="1"] .ptmod-ces-effort-title{color:#6f4ce6}',
@@ -478,19 +511,19 @@
     '.ptmod-ces-portal[data-theme="dark"][data-persistent="1"] .ptmod-ces-effort-title{color:#b891ff}',
     '.ptmod-ces-portal[data-locked="1"]:not([data-persistent="1"]) .ptmod-ces-effort-title{color:#374151}',
     '.ptmod-ces-portal[data-theme="dark"][data-locked="1"]:not([data-persistent="1"]) .ptmod-ces-effort-title{color:#d4d4d8}',
-    '.ptmod-ces-effort-chevron{width:11.5px;height:11.5px;fill:none;stroke:#9ca3af;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;margin-top:0.5px}',
-    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-effort-chevron{stroke:#71717a}',
+    '.ptmod-ces-effort-chevron{width:11.5px;height:11.5px;fill:none;stroke:#71717a;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;margin-top:0.5px}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-effort-chevron{stroke:#8f8f99}',
     '.ptmod-ces-model-sub-wrap{display:inline-flex;align-items:center;justify-content:center;gap:2px;max-width:100%}',
-    '.ptmod-ces-model-sub{display:block;min-width:0;font-size:12.5px;font-weight:400;line-height:17px;color:#6b7280;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .18s ease,color .18s ease}',
+    '.ptmod-ces-model-sub{display:block;min-width:0;font-size:12.5px;font-weight:400;line-height:17px;color:#5b6270;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .18s ease,color .18s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-model-sub{color:#a1a1aa}',
     /* Persistent subline warning style (crisp solid neutral text, chevron hidden, clears 30px tool buttons, zero ellipsis) */
     '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-header-btn{max-width:calc(100% - 88px);padding:4px 6px}',
     '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-effort-chevron{display:none}',
-    '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-model-sub{font-size:12px;font-weight:450;color:#52525b}',
-    '.ptmod-ces-portal[data-theme="dark"][data-persistent-warning="1"] .ptmod-ces-model-sub{color:#a1a1aa}',
+    '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-model-sub{font-size:12px;font-weight:500;color:#52525b}',
+    '.ptmod-ces-portal[data-theme="dark"][data-persistent-warning="1"] .ptmod-ces-model-sub{color:#b4b4bc}',
 
-    /* Full header quota warning cross-fade (for non-persistent Ultra/Extra jump) */
-    '.ptmod-ces-warning{position:absolute;left:22px;right:22px;top:25px;text-align:center;font-size:13.5px;font-weight:500;line-height:19px;opacity:0;pointer-events:none;transition:opacity .20s ease}',
+    /* Full header quota warning cross-fade (flex-centered in header band) */
+    '.ptmod-ces-warning{position:absolute;left:18px;right:18px;top:10px;height:48px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13.5px;font-weight:500;line-height:19px;opacity:0;pointer-events:none;transition:opacity .20s ease}',
     '.ptmod-ces-warning-text{display:inline-block;background:linear-gradient(90deg,#57497e 0%,#6d4de0 36%,#a382f8 50%,#6344d4 64%,#57497e 100%);background-size:280% 100%;background-position:100% 0;background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-warning-text{background:linear-gradient(90deg,#9f94c9 0%,#b9a4fa 36%,#efe7ff 50%,#a78bfa 64%,#9f94c9 100%);background-size:280% 100%;background-position:100% 0;background-clip:text;-webkit-background-clip:text;color:transparent;-webkit-text-fill-color:transparent}',
     '.ptmod-ces-portal[data-warning="1"] .ptmod-ces-header-btn,.ptmod-ces-portal[data-warning="1"] .ptmod-ces-tool-btn{opacity:0;pointer-events:none}',
@@ -517,7 +550,8 @@
     '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-inf-btn,.ptmod-ces-portal[data-persistent-enabled="0"] .ptmod-ces-inf-btn{width:0;min-width:0;flex-basis:0;padding:0;margin-left:-' + RAIL_GAP + 'px;opacity:0;pointer-events:none;overflow:hidden;transform:scale(.7)}',
 
     /* Filled Capsule — Sky Blue -> Indigo/Violet Aurora -> Deep Cosmic Nebula Persistent */
-    '.ptmod-ces-fill-clip{position:absolute;top:0;bottom:0;left:0;width:calc((100% - ' + KNOB_SIZE + 'px) * var(--ptmod-ces-pos,0) + ' + KNOB_RADIUS + 'px);border-radius:9999px 0 0 9999px;overflow:hidden;pointer-events:none;will-change:width}',
+    '.ptmod-ces-fill-clip{position:absolute;top:0;bottom:0;left:0;width:calc((100% - ' + KNOB_SIZE + 'px) * var(--ptmod-ces-pos,0) + ' + KNOB_RADIUS + 'px);border-radius:9999px 0 0 9999px;overflow:hidden;pointer-events:none}',
+    '.ptmod-ces-portal[data-open="1"] .ptmod-ces-fill-clip{will-change:width}',
     '.ptmod-ces-fill-blue{position:absolute;inset:0;background:linear-gradient(90deg,#2484ff 0%,#3e9bff 100%);opacity:var(--ptmod-ces-blue-alpha,1);transition:opacity .14s ease}',
     '.ptmod-ces-fill-aurora{position:absolute;inset:0;background:linear-gradient(92deg,#3374ff 0%,#5b6cf6 28%,#835cf6 58%,#a35ef8 84%,#ba76fc 100%);opacity:var(--ptmod-ces-aurora,0);transition:opacity .26s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fill-aurora{background:linear-gradient(92deg,#3b86ff 0%,#6470f8 30%,#8962fa 60%,#a36bf8 86%,#b480fc 100%)}',
@@ -530,7 +564,7 @@
     '.ptmod-ces-portal[data-dragging="1"] .ptmod-ces-fill-aurora,.ptmod-ces-portal[data-dragging="1"] .ptmod-ces-fill-blue,.ptmod-ces-portal[data-dragging="1"] .ptmod-ces-fill-persistent{transition:none}',
     '@keyframes ptmod-ces-shimmer{from{transform:translateX(-42%)}to{transform:translateX(42%)}}',
 
-    /* 2x Retina Bokeh Starfield Canvas */
+    /* DPR-aware Bokeh Starfield Canvas */
     '.ptmod-ces-star-canvas{position:absolute;top:0;left:0;width:var(--ptmod-ces-rail-w,264px);height:' + RAIL_HEIGHT + 'px;display:block;pointer-events:none;opacity:var(--ptmod-ces-stars,0);transition:opacity .24s ease}',
 
     /* Crisp 4.5px Discrete Detent Dots */
@@ -544,89 +578,101 @@
     '.ptmod-ces-portal[data-top-tier="1"] .ptmod-ces-dot,.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-dot{opacity:0}',
 
     /* Pure White 30px Crowning Knob with embedded ∞ glyph in Persistent Mode */
-    '.ptmod-ces-knob{position:absolute;z-index:3;top:-2px;left:calc((100% - ' + KNOB_SIZE + 'px) * var(--ptmod-ces-pos,0));width:' + KNOB_SIZE + 'px;height:' + KNOB_SIZE + 'px;border-radius:50%;background:#ffffff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.08);pointer-events:none;transform:scale(1);transition:transform .14s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease;will-change:left,transform}',
+    '.ptmod-ces-knob{position:absolute;z-index:3;top:-2px;left:calc((100% - ' + KNOB_SIZE + 'px) * var(--ptmod-ces-pos,0));width:' + KNOB_SIZE + 'px;height:' + KNOB_SIZE + 'px;border-radius:50%;background:#ffffff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.08);pointer-events:none;transform:scale(1);transition:transform .14s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease}',
+    '.ptmod-ces-portal[data-open="1"] .ptmod-ces-knob{will-change:left,transform}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-knob{box-shadow:0 2px 8px rgba(0,0,0,.44),0 0 0 .5px rgba(255,255,255,.16)}',
     '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-knob{box-shadow:0 2px 10px rgba(74,51,111,.36),0 0 0 1px rgba(119,75,200,.14)}',
     '.ptmod-ces-rail:hover .ptmod-ces-knob,.ptmod-ces-rail[data-dragging="1"] .ptmod-ces-knob{transform:scale(1.06)}',
     '.ptmod-ces-knob-inf{width:15.5px;height:15.5px;fill:none;stroke:#241b35;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.62);transition:opacity .16s ease,transform .20s cubic-bezier(.2,.8,.2,1)}',
     '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-knob-inf{opacity:1;transform:scale(1)}',
 
-    /* Unclipped 72px (144px@2x) Micro-Burst Canvas */
+    /* Unclipped 72px Micro-Burst Canvas */
     '.ptmod-ces-burst-canvas{position:absolute;z-index:4;right:-21px;top:-23px;width:72px;height:72px;pointer-events:none}',
 
     /* Fixed-effort note + optional compact ∞ toggle pill */
-    '.ptmod-ces-fixed-note{position:absolute;left:16px;right:16px;top:73px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12.5px;color:#6b7280;user-select:none}',
+    '.ptmod-ces-fixed-note{position:absolute;left:16px;right:16px;top:73px;display:flex;align-items:center;justify-content:center;gap:8px;font-size:12.5px;color:#5b6270;user-select:none}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fixed-note{color:#a1a1aa}',
     '.ptmod-ces-fixed-inf{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:9999px;font-size:11.5px;font-weight:500;background:#eceef1;color:#374151;transition:background-color .14s ease,color .14s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fixed-inf{background:#3b3b3f;color:#e4e4e7}',
     '.ptmod-ces-fixed-inf[aria-pressed="true"]{background:linear-gradient(92deg,#5e3e94,#905ce4);color:#ffffff}',
     '.ptmod-ces-fixed-inf svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.05;stroke-linecap:round;stroke-linejoin:round}',
 
-    /* ── Select Model Pane (Airy 1:1 Codex list, zero spurious scrollbar) ── */
+    /* ── Select Model Pane (Airy 1:1 Codex list, quiet filter only for >=10 models) ── */
     '.ptmod-ces-models-pane{display:flex;flex-direction:column;height:100%}',
     '.ptmod-ces-models-head{display:flex;align-items:center;justify-content:space-between;height:40px;padding:10px 10px 6px 14px;flex-shrink:0}',
-    '.ptmod-ces-models-title{font-size:12px;font-weight:500;color:#6b7280;user-select:none}',
+    '.ptmod-ces-models-title{font-size:12px;font-weight:500;color:#5b6270;user-select:none}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-models-title{color:#a1a1aa}',
-    '.ptmod-ces-back-btn{width:26px;height:26px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#6b7280;transition:background-color .12s ease,color .12s ease}',
+    '.ptmod-ces-back-btn{width:28px;height:28px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:#5b6270;transition:background-color .12s ease,color .12s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-back-btn{color:#a1a1aa}',
     '.ptmod-ces-back-btn:hover{background:rgba(15,23,42,.06);color:#111827}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-back-btn:hover{background:rgba(255,255,255,.09);color:#f4f4f5}',
     '.ptmod-ces-back-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}',
+    '.ptmod-ces-filter-wrap{padding:0 10px 7px;margin-bottom:2px;border-bottom:1px solid rgba(15,23,42,.08);flex-shrink:0}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-filter-wrap{border-bottom-color:rgba(255,255,255,.09)}',
+    '.ptmod-ces-filter-input{width:100%;height:28px;padding:0 10px;border:1px solid rgba(15,23,42,.08);border-radius:8px;background:rgba(15,23,42,.04);color:inherit;font:inherit;font-size:12px;outline:none}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-filter-input{border-color:rgba(255,255,255,.09);background:rgba(255,255,255,.06)}',
+    '.ptmod-ces-filter-input::placeholder{color:#71717a}',
     '.ptmod-ces-models-scroll,.ptmod-ces-prefs-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}',
     '.ptmod-ces-models-scroll{padding:2px 6px 8px}',
     '.ptmod-ces-models-scroll::-webkit-scrollbar,.ptmod-ces-prefs-body::-webkit-scrollbar{width:5px}',
     '.ptmod-ces-models-scroll::-webkit-scrollbar-track,.ptmod-ces-prefs-body::-webkit-scrollbar-track{background:transparent}',
     '.ptmod-ces-models-scroll::-webkit-scrollbar-thumb,.ptmod-ces-prefs-body::-webkit-scrollbar-thumb{background:rgba(128,128,128,.28);border-radius:9999px}',
-    '.ptmod-ces-model-row{width:100%;min-height:37px;padding:7px 11px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:8px;text-align:left;color:inherit;transition:background-color .11s ease}',
+    '.ptmod-ces-model-row{width:100%;min-height:37px;padding:7px 10px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;gap:6px;text-align:left;color:inherit;transition:background-color .11s ease}',
     '.ptmod-ces-model-row:hover:not(:disabled){background:rgba(15,23,42,.045)}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-model-row:hover:not(:disabled){background:rgba(255,255,255,.065)}',
-    '.ptmod-ces-model-row[data-active="1"]{background:rgba(15,23,42,.07);font-weight:450}',
+    '.ptmod-ces-model-row[data-active="1"]{background:rgba(15,23,42,.07);font-weight:500}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-model-row[data-active="1"]{background:rgba(255,255,255,.11)}',
-    '.ptmod-ces-model-row-left{display:flex;align-items:center;gap:6px;min-width:0;flex:1}',
+    '.ptmod-ces-model-row-left{display:flex;align-items:center;gap:5px;min-width:0;flex:1}',
     '.ptmod-ces-model-row-name{font-size:13.5px;line-height:20px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
-    '.ptmod-ces-model-row-right{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}',
-    '.ptmod-ces-row-effort{font-size:12px;color:#6b7280;font-weight:400}',
+    '.ptmod-ces-model-row-right{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}',
+    '.ptmod-ces-row-effort{font-size:12px;color:#5b6270;font-weight:400}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-row-effort{color:#a1a1aa}',
-    '.ptmod-ces-row-effort[data-top-tier="1"]{color:#7c3aed;font-weight:500}',
+    '.ptmod-ces-row-effort[data-top-tier="1"]{color:#6f4ce6;font-weight:500}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-row-effort[data-top-tier="1"]{color:#ae7eff}',
     '.ptmod-ces-row-effort[data-persistent="1"]{color:#6d3fd8;font-weight:500}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-row-effort[data-persistent="1"]{color:#b891ff}',
-    '.ptmod-ces-badge{display:inline-flex;align-items:center;padding:1px 6px;border-radius:9999px;font-size:10.5px;line-height:15px;font-weight:500;background:rgba(15,23,42,.07);color:#4b5563;flex-shrink:0}',
-    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-badge{background:rgba(255,255,255,.10);color:#d4d4d8}',
-    '.ptmod-ces-warn-dot{display:inline-flex;align-items:center;justify-content:center;color:#f59e0b;flex-shrink:0}',
+    '.ptmod-ces-badge{display:inline-flex;align-items:center;padding:1px 5px;border-radius:9999px;font-size:10px;line-height:14px;font-weight:500;background:rgba(15,23,42,.05);color:#5b6270;flex-shrink:0}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-badge{background:rgba(255,255,255,.08);color:#c4c4cc}',
+    '.ptmod-ces-warn-dot{display:inline-flex;align-items:center;justify-content:center;color:#b45309;flex-shrink:0;border-radius:4px}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-warn-dot{color:#f59e0b}',
     '.ptmod-ces-warn-dot svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}',
     '.ptmod-ces-check{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.0;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;opacity:.9}',
     '.ptmod-ces-models-footer{display:flex;align-items:center;justify-content:space-between;gap:6px;height:40px;padding:6px 10px;border-top:1px solid rgba(15,23,42,.08);flex-shrink:0}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-models-footer{border-top:1px solid rgba(255,255,255,.09)}',
-    '.ptmod-ces-footer-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:8px;font-size:12px;font-weight:400;line-height:16px;color:#6b7280;transition:background-color .12s ease,color .12s ease}',
+    '.ptmod-ces-footer-btn{display:inline-flex;align-items:center;gap:5px;padding:5px 8px;border-radius:8px;font-size:12px;font-weight:400;line-height:16px;color:#5b6270;transition:background-color .12s ease,color .12s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-footer-btn{color:#a1a1aa}',
     '.ptmod-ces-footer-btn:hover{background:rgba(15,23,42,.06);color:#111827}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-footer-btn:hover{background:rgba(255,255,255,.09);color:#f4f4f5}',
     '.ptmod-ces-footer-btn svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}',
-    '.ptmod-ces-empty{padding:18px 14px;text-align:center;font-size:12.5px;color:#6b7280}',
+    '.ptmod-ces-version-cap{font-size:11px;font-weight:400;color:#71717a;padding-right:6px;user-select:none}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-version-cap{color:#8f8f99}',
+    '.ptmod-ces-empty{padding:18px 14px;text-align:center;font-size:12.5px;color:#5b6270}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-empty{color:#a1a1aa}',
 
-    /* ── Preferences Pane (Compact 400px fit, crisp Light/Dark switch contrast, zero overflow) ── */
+    /* ── Preferences Pane (Compact 448px fit with inline Language selector, zero overflow) ── */
     '.ptmod-ces-prefs-pane{display:flex;flex-direction:column;height:100%}',
     '.ptmod-ces-prefs-pane .ptmod-ces-models-head{height:36px;padding:8px 10px 4px 14px}',
     '.ptmod-ces-prefs-pane .ptmod-ces-models-footer{height:36px;padding:4px 6px}',
-    '.ptmod-ces-prefs-body{padding:2px 12px 6px;display:flex;flex-direction:column;gap:6px}',
-    '.ptmod-ces-pref-group{display:flex;flex-direction:column;gap:4px}',
+    '.ptmod-ces-prefs-body{padding:2px 12px 4px;display:flex;flex-direction:column;gap:5px}',
+    '.ptmod-ces-pref-group{display:flex;flex-direction:column;gap:3px}',
     '.ptmod-ces-toggles-group{gap:2px}',
-    '.ptmod-ces-pref-label{font-size:11px;font-weight:500;color:#6b7280}',
+    '.ptmod-ces-pref-label{font-size:11px;font-weight:500;color:#5b6270}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-pref-label{color:#a1a1aa}',
     '.ptmod-ces-seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:3px;padding:3px;border-radius:10px;background:rgba(15,23,42,.05)}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-seg{background:rgba(255,255,255,.07)}',
-    '.ptmod-ces-seg-btn{padding:5px 6px;border-radius:7px;font-size:11.5px;font-weight:500;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#6b7280;text-align:center;transition:background-color .12s ease,color .12s ease,box-shadow .12s ease}',
+    '.ptmod-ces-seg-btn{padding:4px 6px;border-radius:7px;font-size:11.5px;font-weight:500;line-height:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#5b6270;text-align:center;transition:background-color .12s ease,color .12s ease,box-shadow .12s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-seg-btn{color:#a1a1aa}',
     '.ptmod-ces-seg-btn[aria-pressed="true"]{background:#ffffff;color:#111827;box-shadow:0 1px 3px rgba(0,0,0,.10)}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-seg-btn[aria-pressed="true"]{background:rgba(255,255,255,.15);color:#ffffff;box-shadow:0 1px 3px rgba(0,0,0,.35)}',
-    '.ptmod-ces-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:2.5px 2px;font-size:12px;line-height:18px;color:inherit;cursor:pointer;user-select:none;text-align:left}',
+    '.ptmod-ces-toggle-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 4px;border-radius:7px;font-size:12px;line-height:18px;color:inherit;cursor:pointer;user-select:none;text-align:left;transition:background-color .11s ease}',
+    '.ptmod-ces-toggle-row:hover{background:rgba(15,23,42,.04)}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-toggle-row:hover{background:rgba(255,255,255,.06)}',
     '.ptmod-ces-switch{position:relative;width:30px;height:17px;border-radius:9999px;background:rgba(15,23,42,.18);flex-shrink:0;transition:background-color .15s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-switch{background:rgba(255,255,255,.20)}',
-    '.ptmod-ces-portal .ptmod-ces-switch[data-on="1"],.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-switch[data-on="1"]{background:#3b82f6}',
-    '.ptmod-ces-portal .ptmod-ces-switch[data-violet="1"][data-on="1"]{background:#6d3fd8}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-switch[data-on="1"]{background:#3b82f6}',
+    '.ptmod-ces-portal .ptmod-ces-switch[data-on="1"]{background:#2563eb}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-switch[data-violet="1"][data-on="1"]{background:#8b5cf6}',
+    '.ptmod-ces-portal .ptmod-ces-switch[data-violet="1"][data-on="1"]{background:#6d3fd8}',
     '.ptmod-ces-switch::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:#ffffff;box-shadow:0 1px 2px rgba(0,0,0,.22);transition:transform .15s ease}',
     '.ptmod-ces-switch[data-on="1"]::after{transform:translateX(13px)}',
 
@@ -634,7 +680,7 @@
     '.ptmod-ces-tooltip{position:fixed;z-index:2147483640;max-width:236px;padding:5px 10px;border-radius:9px;background:#18181b;color:#f4f4f5;border:1px solid rgba(255,255,255,.10);box-shadow:0 8px 22px rgba(0,0,0,.30);font-family:var(--font-sans,system-ui,-apple-system,sans-serif);font-size:11.5px;font-weight:500;line-height:1.4;pointer-events:none;white-space:normal;word-break:break-word;opacity:0;transition:opacity .12s ease}',
     '.ptmod-ces-tooltip[data-visible="1"]{opacity:1}',
 
-    '@media (prefers-reduced-motion: reduce){.ptmod-ces-fill-aurora::after,.ptmod-ces-fill-persistent::after{animation:none!important}.ptmod-ces-warning-text,.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-model-sub{animation:none!important}.ptmod-ces-card,.ptmod-ces-portal,.ptmod-ces-pane,.ptmod-ces-inf-btn{transition:none!important}}',
+    '@media (prefers-reduced-motion: reduce){.ptmod-ces-fill-aurora::after,.ptmod-ces-fill-persistent::after{animation:none!important}.ptmod-ces-warning-text,.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-model-sub{animation:none!important}.ptmod-ces-card,.ptmod-ces-portal,.ptmod-ces-pane,.ptmod-ces-inf-btn,.ptmod-ces-knob,.ptmod-ces-knob-inf,.ptmod-ces-dot,.ptmod-ces-switch,.ptmod-ces-switch::after,.ptmod-ces-fill-blue,.ptmod-ces-fill-aurora,.ptmod-ces-fill-persistent,.ptmod-ces-model-row,.ptmod-ces-seg-btn,.ptmod-ces-toggle-row,.ptmod-ces-tooltip{transition:none!important}}',
   ].join('\n');
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -766,18 +812,20 @@
     return false;
   }
 
-  function computeQuotaWarning(opt, displayLabel) {
+  function computeQuotaWarning(opt, displayLabel, lang) {
     var qi = opt && opt.quotaInfo;
     if (!qi || qi.remainingFraction === undefined || qi.remainingFraction > 0) return null;
-    var label = displayLabel || opt.label || 'this model';
+    var dict = I18N[lang === 'zh-CN' ? 'zh-CN' : 'en'] || I18N.en;
+    var label = displayLabel || opt.label || (lang === 'zh-CN' ? '此模型' : 'this model');
     var resetMs = qi.resetTime ? Date.parse(qi.resetTime) : NaN;
     if (!isNaN(resetMs) && resetMs > Date.now()) {
-      return 'Quota for ' + label + ' resets at ' + new Date(resetMs).toLocaleString();
+      var timeStr = new Date(resetMs).toLocaleString(lang === 'zh-CN' ? 'zh-CN' : undefined);
+      return dict.quotaResetAt.replace('{label}', label).replace('{time}', timeStr);
     }
-    return 'Quota reached for ' + label;
+    return dict.quotaReached.replace('{label}', label);
   }
 
-  function extractTagMeta(opt, targetOpt, levels, displayLabel) {
+  function extractTagMeta(opt, targetOpt, levels, displayLabel, lang) {
     var sources = [targetOpt, opt];
     if (Array.isArray(levels)) {
       for (var i = 0; i < levels.length; i += 1) {
@@ -792,7 +840,7 @@
       if (!tagTitle && typeof src.tagTitle === 'string' && src.tagTitle) tagTitle = src.tagTitle;
       if (!tagDescription && typeof src.tagDescription === 'string' && src.tagDescription) tagDescription = src.tagDescription;
     }
-    var warningText = computeQuotaWarning(targetOpt, displayLabel) || computeQuotaWarning(opt, displayLabel);
+    var warningText = computeQuotaWarning(targetOpt, displayLabel, lang) || computeQuotaWarning(opt, displayLabel, lang);
     return { tagTitle: tagTitle, tagDescription: tagDescription, warningText: warningText };
   }
 
@@ -811,8 +859,10 @@
     return entry && entry.base ? entry.base : '';
   }
 
-  function buildCatalogFromFiber(provider, overrideSelected, rememberedMap) {
+  function buildCatalogFromFiber(provider, overrideSelected, rememberedMap, lang) {
     if (!provider || !Array.isArray(provider.groups)) return null;
+    var effLang = lang === 'zh-CN' ? 'zh-CN' : 'en';
+    var customBadgeLabel = (I18N[effLang] && I18N[effLang].customBadge) || 'Custom';
     var effortIndex = provider.effortIndex;
     var selected = overrideSelected || provider.selectedModel || null;
     var selectedEntry = selected ? findEffortEntryForOption(selected, effortIndex) : null;
@@ -861,7 +911,7 @@
         }
         var targetOpt = levels[activeIdx] ? levels[activeIdx].option : opt;
         displayLabel = extractDisplayBaseLabel(opt, targetOpt, entry);
-        var meta = extractTagMeta(opt, targetOpt, levels, displayLabel);
+        var meta = extractTagMeta(opt, targetOpt, levels, displayLabel, effLang);
         var item = {
           key: 'base:' + entry.base,
           base: entry.base,
@@ -885,7 +935,7 @@
         if (seen[skey]) return;
         seen[skey] = true;
         var activeSingle = Boolean(selected && sameModelOption(selected, opt));
-        var metaSingle = extractTagMeta(opt, opt, null, opt.label);
+        var metaSingle = extractTagMeta(opt, opt, null, opt.label, effLang);
         var singleItem = {
           key: skey,
           base: opt.label,
@@ -893,7 +943,7 @@
           isMultiEffort: false,
           isActive: activeSingle,
           disabled: Boolean(opt.disabled),
-          badge: metaSingle.tagTitle || (opt.isCustom ? 'Custom' : null),
+          badge: metaSingle.tagTitle || (opt.isCustom ? customBadgeLabel : null),
           tagDescription: metaSingle.tagDescription,
           warningText: metaSingle.warningText,
           currentEffort: null,
@@ -1087,6 +1137,7 @@
     var wheelLastEventMs = 0;
     var wheelLastStepMs = 0;
     var lastObservedByTrigger = typeof WeakMap === 'function' ? new WeakMap() : null;
+    var lastTriggerDomSnap = typeof WeakMap === 'function' ? new WeakMap() : null;
     var inSyncTriggers = false;
     var railWidthPx = POPOVER_WIDTH - 32;
     var lastStarEnergy = 0;
@@ -1094,9 +1145,13 @@
     var bodyObserver = null;
     var htmlThemeObserver = null;
     var bodyThemeObserver = null;
+    var railResizeObserver = null;
     var syncTimer = null;
     var usagePollTimer = null;
     var railResizeTimer = null;
+    var typeAheadTimer = null;
+    var typeAheadBuf = '';
+    var modelsFilterQuery = '';
     var triggerBadgeMarks = new Set();
     var boundTriggers = new Set();
     var bypassNativeClick = false;
@@ -1120,6 +1175,7 @@
     var effortTitleSpan = null;
     var effortTitleText = null;
     var modelSubSpan = null;
+    var warningWrapEl = null;
     var warningTextSpan = null;
     var railWrapEl = null;
     var railEl = null;
@@ -1141,13 +1197,18 @@
 
     var modelsTitleEl = null;
     var modelsBackBtn = null;
+    var modelsFilterWrap = null;
+    var modelsFilterInput = null;
     var modelsScrollEl = null;
     var footerUsageBtn = null;
     var footerNativeBtn = null;
 
     var prefsTitleEl = null;
+    var prefsBackBtnEl = null;
     var prefsBodyEl = null;
     var prefsResetBtn = null;
+    var prefsVersionCap = null;
+    var prefsControls = null;
 
     function resolveLang() {
       if (settings.language === 'zh-CN' || settings.language === 'en') return settings.language;
@@ -1271,18 +1332,36 @@
       doc.head.appendChild(styleEl);
     }
 
+    function getCanvasDpr() {
+      var raw = win && Number(win.devicePixelRatio);
+      if (!Number.isFinite(raw) || raw <= 0) return 2;
+      return Math.max(1, Math.min(3, raw));
+    }
+
     function syncStarCanvasSize() {
       if (!railEl || !starCanvas) return;
+      var dpr = getCanvasDpr();
       var fallbackW = isPersistentDisplayed() || !settings.enablePersistentMode
         ? (POPOVER_WIDTH - 32)
         : (POPOVER_WIDTH - 32 - INFINITY_BTN_SIZE - RAIL_GAP);
       var cw = railEl.clientWidth > 40 ? railEl.clientWidth : fallbackW;
-      if (cw !== railWidthPx || starCanvas.width !== Math.round(cw * 2)) {
+      var targetW = Math.round(cw * dpr);
+      var targetH = Math.round(RAIL_HEIGHT * dpr);
+      var burstTarget = Math.round(72 * dpr);
+      var changed = false;
+      if (Math.round(cw) !== railWidthPx || starCanvas.width !== targetW || starCanvas.height !== targetH) {
         railWidthPx = Math.round(cw);
         railEl.style.setProperty('--ptmod-ces-rail-w', railWidthPx + 'px');
-        starCanvas.width = railWidthPx * 2;
-        drawStarfieldAndBurst(nowMs());
+        starCanvas.width = targetW;
+        starCanvas.height = targetH;
+        changed = true;
       }
+      if (burstCanvas && (burstCanvas.width !== burstTarget || burstCanvas.height !== burstTarget)) {
+        burstCanvas.width = burstTarget;
+        burstCanvas.height = burstTarget;
+        changed = true;
+      }
+      if (changed) drawStarfieldAndBurst(nowMs());
     }
 
     function scheduleRailResizeSync() {
@@ -1298,6 +1377,7 @@
       if (portalEl && portalEl.parentNode) return;
       if (!doc.body) return;
 
+      var initDpr = getCanvasDpr();
       portalEl = doc.createElement('div');
       portalEl.className = 'ptmod-ces-portal';
       portalEl.setAttribute('data-agy-ext-root', 'codex-effort-slider');
@@ -1308,6 +1388,8 @@
       portalEl.setAttribute('data-persistent-enabled', settings.enablePersistentMode ? '1' : '0');
       portalEl.setAttribute('data-persistent', isPersistentArmed() ? '1' : '0');
       portalEl.setAttribute('role', 'dialog');
+      portalEl.setAttribute('aria-modal', 'false');
+      portalEl.setAttribute('aria-label', tr('dialogLabel'));
       portalEl.setAttribute('aria-hidden', 'true');
 
       cardEl = doc.createElement('div');
@@ -1328,10 +1410,12 @@
       ]));
       toolLeftBtn.addEventListener('mouseenter', function () { showTooltip(toolLeftBtn, tr('preferences')); });
       toolLeftBtn.addEventListener('mouseleave', function () { hideTooltip(toolLeftBtn); });
+      toolLeftBtn.addEventListener('focus', function () { showTooltip(toolLeftBtn, tr('preferences')); });
+      toolLeftBtn.addEventListener('blur', function () { hideTooltip(toolLeftBtn); });
       toolLeftBtn.addEventListener('click', function (ev) {
         ev.stopPropagation();
         hideTooltip();
-        setPane('prefs');
+        setPane('prefs', { focus: true });
       });
 
       toolRightBtn = doc.createElement('button');
@@ -1342,6 +1426,8 @@
       ]));
       toolRightBtn.addEventListener('mouseenter', function () { showTooltip(toolRightBtn, tr('resetDefault')); });
       toolRightBtn.addEventListener('mouseleave', function () { hideTooltip(toolRightBtn); });
+      toolRightBtn.addEventListener('focus', function () { showTooltip(toolRightBtn, tr('resetDefault')); });
+      toolRightBtn.addEventListener('blur', function () { hideTooltip(toolRightBtn); });
       toolRightBtn.addEventListener('click', function (ev) {
         ev.stopPropagation();
         hideTooltip();
@@ -1367,15 +1453,16 @@
       headerBtn.addEventListener('click', function (ev) {
         ev.stopPropagation();
         hideTooltip();
-        setPane('models');
+        setPane('models', { focus: true });
       });
 
-      var warningWrap = doc.createElement('div');
-      warningWrap.className = 'ptmod-ces-warning';
-      warningWrap.setAttribute('aria-live', 'polite');
+      warningWrapEl = doc.createElement('div');
+      warningWrapEl.className = 'ptmod-ces-warning';
+      warningWrapEl.setAttribute('aria-live', 'polite');
+      warningWrapEl.setAttribute('aria-hidden', 'true');
       warningTextSpan = doc.createElement('span');
       warningTextSpan.className = 'ptmod-ces-warning-text';
-      warningWrap.appendChild(warningTextSpan);
+      warningWrapEl.appendChild(warningTextSpan);
 
       railWrapEl = doc.createElement('div');
       railWrapEl.className = 'ptmod-ces-rail-wrap';
@@ -1395,8 +1482,8 @@
       fillPersistentEl.className = 'ptmod-ces-fill-persistent';
       starCanvas = doc.createElement('canvas');
       starCanvas.className = 'ptmod-ces-star-canvas';
-      starCanvas.width = (POPOVER_WIDTH - 32) * 2;
-      starCanvas.height = RAIL_HEIGHT * 2;
+      starCanvas.width = Math.round((POPOVER_WIDTH - 32) * initDpr);
+      starCanvas.height = Math.round(RAIL_HEIGHT * initDpr);
       try { starCtx = starCanvas.getContext('2d'); } catch (_e) { starCtx = null; }
       fillClipEl.appendChild(fillBlueEl);
       fillClipEl.appendChild(fillAuroraEl);
@@ -1413,14 +1500,23 @@
 
       burstCanvas = doc.createElement('canvas');
       burstCanvas.className = 'ptmod-ces-burst-canvas';
-      burstCanvas.width = 144;
-      burstCanvas.height = 144;
+      burstCanvas.width = Math.round(72 * initDpr);
+      burstCanvas.height = Math.round(72 * initDpr);
       try { burstCtx = burstCanvas.getContext('2d'); } catch (_e) { burstCtx = null; }
 
       railEl.appendChild(fillClipEl);
       railEl.appendChild(dotsWrapEl);
       railEl.appendChild(knobEl);
       railEl.appendChild(burstCanvas);
+
+      if (typeof ResizeObserver === 'function') {
+        try {
+          railResizeObserver = new ResizeObserver(function () {
+            if (!disposed && isOpen && currentPane === 'effort') syncStarCanvasSize();
+          });
+          railResizeObserver.observe(railEl);
+        } catch (_e) { railResizeObserver = null; }
+      }
 
       /* Separate circular ∞ Persistent button right beside the effort rail */
       infBtnEl = doc.createElement('button');
@@ -1430,6 +1526,8 @@
       infBtnEl.appendChild(makeSvg(doc, '0 0 24 24', [INFINITY_SVG_PATH]));
       infBtnEl.addEventListener('mouseenter', function () { showTooltip(infBtnEl, tr('persistentTooltip')); });
       infBtnEl.addEventListener('mouseleave', function () { hideTooltip(infBtnEl); });
+      infBtnEl.addEventListener('focus', function () { showTooltip(infBtnEl, tr('persistentTooltip')); });
+      infBtnEl.addEventListener('blur', function () { hideTooltip(infBtnEl); });
       infBtnEl.addEventListener('click', function (ev) {
         ev.stopPropagation();
         hideTooltip();
@@ -1462,7 +1560,7 @@
 
       effortPaneEl.appendChild(toolLeftBtn);
       effortPaneEl.appendChild(headerBtn);
-      effortPaneEl.appendChild(warningWrap);
+      effortPaneEl.appendChild(warningWrapEl);
       effortPaneEl.appendChild(toolRightBtn);
       effortPaneEl.appendChild(railWrapEl);
       effortPaneEl.appendChild(fixedNoteEl);
@@ -1483,15 +1581,90 @@
       modelsBackBtn.appendChild(makeSvg(doc, '0 0 24 24', ['m15 18-6-6 6-6']));
       modelsBackBtn.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        setPane('effort');
+        setPane('effort', { focus: true });
       });
       modelsHead.appendChild(modelsTitleEl);
       modelsHead.appendChild(modelsBackBtn);
 
+      modelsFilterWrap = doc.createElement('div');
+      modelsFilterWrap.className = 'ptmod-ces-filter-wrap';
+      modelsFilterWrap.style.display = 'none';
+      modelsFilterInput = doc.createElement('input');
+      modelsFilterInput.type = 'text';
+      modelsFilterInput.className = 'ptmod-ces-filter-input';
+      modelsFilterInput.setAttribute('autocomplete', 'off');
+      modelsFilterInput.setAttribute('spellcheck', 'false');
+      modelsFilterInput.addEventListener('input', function () {
+        modelsFilterQuery = String(modelsFilterInput.value || '');
+        renderModelsList();
+      });
+      modelsFilterInput.addEventListener('keydown', function (ev) {
+        if (ev.key === 'ArrowDown') {
+          ev.preventDefault();
+          ev.stopPropagation();
+          var firstRow = modelsScrollEl.querySelectorAll('.ptmod-ces-model-row');
+          for (var i = 0; i < firstRow.length; i += 1) {
+            if (!firstRow[i].disabled) { firstRow[i].focus({ preventScroll: true }); break; }
+          }
+        }
+      });
+      modelsFilterWrap.appendChild(modelsFilterInput);
+
       modelsScrollEl = doc.createElement('div');
       modelsScrollEl.className = 'ptmod-ces-models-scroll';
       modelsScrollEl.setAttribute('role', 'listbox');
+      modelsScrollEl.setAttribute('aria-label', tr('modelsListLabel'));
       modelsScrollEl.addEventListener('scroll', function () { hideTooltip(); });
+      modelsScrollEl.addEventListener('keydown', function (ev) {
+        var rows = modelsScrollEl.querySelectorAll('.ptmod-ces-model-row');
+        var enabled = [];
+        for (var i = 0; i < rows.length; i += 1) {
+          if (!rows[i].disabled) enabled.push(rows[i]);
+        }
+        if (enabled.length === 0) return;
+        var activeEl = doc.activeElement;
+        var curIdx = -1;
+        for (var j = 0; j < enabled.length; j += 1) {
+          if (enabled[j] === activeEl || (enabled[j].contains && enabled[j].contains(activeEl))) {
+            curIdx = j;
+            break;
+          }
+        }
+        var nextIdx = -1;
+        if (ev.key === 'ArrowDown') nextIdx = curIdx < 0 ? 0 : Math.min(enabled.length - 1, curIdx + 1);
+        else if (ev.key === 'ArrowUp') nextIdx = curIdx < 0 ? enabled.length - 1 : Math.max(0, curIdx - 1);
+        else if (ev.key === 'Home') nextIdx = 0;
+        else if (ev.key === 'End') nextIdx = enabled.length - 1;
+        if (nextIdx >= 0) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          var targetRow = enabled[nextIdx];
+          if (targetRow && typeof targetRow.focus === 'function') targetRow.focus({ preventScroll: true });
+          if (targetRow && typeof targetRow.scrollIntoView === 'function') {
+            try { targetRow.scrollIntoView({ block: 'nearest' }); } catch (_e) {}
+          }
+          return;
+        }
+        if (ev.key && ev.key.length === 1 && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+          if (ev.key === ' ') return;
+          if (typeAheadTimer !== null) clearTimeout(typeAheadTimer);
+          typeAheadBuf = (typeAheadBuf + ev.key.toLowerCase()).slice(0, 24);
+          typeAheadTimer = setTimeout(function () {
+            typeAheadTimer = null;
+            typeAheadBuf = '';
+          }, 600);
+          for (var m = 0; m < enabled.length; m += 1) {
+            var lbl = String(enabled[m].textContent || '').trim().toLowerCase();
+            if (lbl.indexOf(typeAheadBuf) >= 0) {
+              if (typeof enabled[m].focus === 'function') enabled[m].focus({ preventScroll: true });
+              if (typeof enabled[m].scrollIntoView === 'function') {
+                try { enabled[m].scrollIntoView({ block: 'nearest' }); } catch (_e) {}
+              }
+              break;
+            }
+          }
+        }
+      });
 
       var modelsFooter = doc.createElement('div');
       modelsFooter.className = 'ptmod-ces-models-footer';
@@ -1525,6 +1698,7 @@
       modelsFooter.appendChild(footerNativeBtn);
 
       modelsPaneEl.appendChild(modelsHead);
+      modelsPaneEl.appendChild(modelsFilterWrap);
       modelsPaneEl.appendChild(modelsScrollEl);
       modelsPaneEl.appendChild(modelsFooter);
 
@@ -1538,19 +1712,22 @@
       prefsHead.className = 'ptmod-ces-models-head';
       prefsTitleEl = doc.createElement('span');
       prefsTitleEl.className = 'ptmod-ces-models-title';
-      var prefsBackBtn = doc.createElement('button');
-      prefsBackBtn.type = 'button';
-      prefsBackBtn.className = 'ptmod-ces-back-btn';
-      prefsBackBtn.appendChild(makeSvg(doc, '0 0 24 24', ['m15 18-6-6 6-6']));
-      prefsBackBtn.addEventListener('click', function (ev) {
+      prefsBackBtnEl = doc.createElement('button');
+      prefsBackBtnEl.type = 'button';
+      prefsBackBtnEl.className = 'ptmod-ces-back-btn';
+      prefsBackBtnEl.setAttribute('aria-label', tr('back'));
+      prefsBackBtnEl.title = tr('back');
+      prefsBackBtnEl.appendChild(makeSvg(doc, '0 0 24 24', ['m15 18-6-6 6-6']));
+      prefsBackBtnEl.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        setPane('effort');
+        setPane('effort', { focus: true });
       });
       prefsHead.appendChild(prefsTitleEl);
-      prefsHead.appendChild(prefsBackBtn);
+      prefsHead.appendChild(prefsBackBtnEl);
 
       prefsBodyEl = doc.createElement('div');
       prefsBodyEl.className = 'ptmod-ces-prefs-body';
+      buildPrefsDom();
 
       var prefsFooter = doc.createElement('div');
       prefsFooter.className = 'ptmod-ces-models-footer';
@@ -1562,7 +1739,11 @@
         applyConfig({ reset: true }, true);
         renderPrefsPane();
       });
+      prefsVersionCap = doc.createElement('span');
+      prefsVersionCap.className = 'ptmod-ces-version-cap';
+      prefsVersionCap.textContent = 'v' + BUNDLE_VERSION;
       prefsFooter.appendChild(prefsResetBtn);
+      prefsFooter.appendChild(prefsVersionCap);
 
       prefsPaneEl.appendChild(prefsHead);
       prefsPaneEl.appendChild(prefsBodyEl);
@@ -1691,6 +1872,8 @@
       if (warningTimer) clearTimeout(warningTimer);
       showingPersistentWarning = false;
       showingWarning = true;
+      if (warningTextSpan) warningTextSpan.textContent = tr('quotaWarning');
+      if (warningWrapEl) warningWrapEl.setAttribute('aria-hidden', 'false');
       if (portalEl) {
         portalEl.setAttribute('data-persistent-warning', '0');
         portalEl.setAttribute('data-warning', '1');
@@ -1698,6 +1881,8 @@
       warningTimer = setTimeout(function () {
         warningTimer = null;
         showingWarning = false;
+        if (warningTextSpan) warningTextSpan.textContent = '';
+        if (warningWrapEl) warningWrapEl.setAttribute('aria-hidden', 'true');
         if (portalEl) portalEl.setAttribute('data-warning', '0');
       }, QUOTA_WARNING_MS);
     }
@@ -1711,17 +1896,23 @@
       if (warningTimer) clearTimeout(warningTimer);
       showingWarning = false;
       showingPersistentWarning = true;
+      if (warningTextSpan) warningTextSpan.textContent = '';
+      if (warningWrapEl) warningWrapEl.setAttribute('aria-hidden', 'true');
       if (portalEl) {
         portalEl.setAttribute('data-warning', '0');
         portalEl.setAttribute('data-persistent-warning', '1');
       }
-      if (modelSubSpan) modelSubSpan.textContent = tr('quotaWarning');
+      if (modelSubSpan) {
+        modelSubSpan.textContent = tr('quotaWarning');
+        modelSubSpan.title = tr('quotaWarning');
+      }
       warningTimer = setTimeout(function () {
         warningTimer = null;
         showingPersistentWarning = false;
         if (portalEl) portalEl.setAttribute('data-persistent-warning', '0');
         if (modelSubSpan && catalog && catalog.activeItem) {
           modelSubSpan.textContent = catalog.activeItem.label;
+          modelSubSpan.title = catalog.activeItem.label;
         }
       }, QUOTA_WARNING_MS);
     }
@@ -1730,6 +1921,8 @@
       if (warningTimer) { clearTimeout(warningTimer); warningTimer = null; }
       showingWarning = false;
       showingPersistentWarning = false;
+      if (warningTextSpan) warningTextSpan.textContent = '';
+      if (warningWrapEl) warningWrapEl.setAttribute('aria-hidden', 'true');
       if (portalEl) {
         portalEl.setAttribute('data-warning', '0');
         portalEl.setAttribute('data-persistent-warning', '0');
@@ -2037,7 +2230,7 @@
 
       item.activeIndex = index;
       item.currentEffort = lvl.id;
-      if (settings.rememberPerModelEffort) {
+      if (settings.rememberPerModelEffort && !keepPersistent) {
         settings.modelEfforts[item.base] = lvl.id;
         writeLocalStorage();
         sendBridgeMessage('setModelEffort', { base: item.base, effortId: lvl.id });
@@ -2108,7 +2301,7 @@
         motion.x = nextPct;
         motion.target = nextPct;
         motion.v = 0;
-        setPane('effort');
+        setPane('effort', { focus: true });
       } else {
         closePopover(true);
       }
@@ -2387,7 +2580,7 @@
         return { deferNative: true, reason: ctx.bestOfNEnabled ? 'best-of-n' : 'loading' };
       }
       if (ctx && ctx.provider) {
-        var nextCat = buildCatalogFromFiber(ctx.provider, null, settings.rememberPerModelEffort ? settings.modelEfforts : null);
+        var nextCat = buildCatalogFromFiber(ctx.provider, null, settings.rememberPerModelEffort ? settings.modelEfforts : null, resolveLang());
         if (nextCat) {
           catalog = nextCat;
           if (committedOptimistic && catalog.activeItem &&
@@ -2449,6 +2642,7 @@
       portalEl.setAttribute('data-locked', isMulti ? '0' : '1');
       portalEl.setAttribute('data-ticks', settings.reachedTicks);
 
+      portalEl.setAttribute('aria-label', tr('dialogLabel'));
       if (persistentNow) {
         effortTitleText.textContent = tr('persistentTitle');
       } else {
@@ -2457,11 +2651,13 @@
 
       if (showingPersistentWarning && persistentNow) {
         modelSubSpan.textContent = tr('quotaWarning');
+        modelSubSpan.title = tr('quotaWarning');
       } else {
         modelSubSpan.textContent = (isMulti || persistentNow) ? item.label : tr('selectModel');
+        modelSubSpan.title = item.label;
       }
-      modelSubSpan.title = item.label;
-      warningTextSpan.textContent = tr('quotaWarning');
+      if (warningWrapEl) warningWrapEl.setAttribute('aria-hidden', showingWarning ? 'false' : 'true');
+      warningTextSpan.textContent = showingWarning ? tr('quotaWarning') : '';
 
       toolLeftBtn.setAttribute('aria-label', tr('preferences'));
       toolRightBtn.setAttribute('aria-label', tr('resetDefault'));
@@ -2499,11 +2695,14 @@
       railEl.style.setProperty('--ptmod-ces-stars', String(Math.round(starEnergy * 1000) / 1000));
 
       var maxStop = settings.enablePersistentMode ? lvls.length : (lvls.length - 1);
+      var persistentValText = lvl
+        ? tr('persistentValueTextWithEffort').replace('{effort}', effortName(lvl.id, false))
+        : tr('persistentValueText');
       railEl.setAttribute('aria-label', tr('reasoningEffort'));
       railEl.setAttribute('aria-valuemin', '0');
       railEl.setAttribute('aria-valuemax', String(maxStop));
       railEl.setAttribute('aria-valuenow', String(persistentNow ? lvls.length : idx));
-      railEl.setAttribute('aria-valuetext', persistentNow ? tr('persistentTitle') : (lvl ? effortName(lvl.id, false) : ''));
+      railEl.setAttribute('aria-valuetext', persistentNow ? persistentValText : (lvl ? effortName(lvl.id, false) : ''));
 
       if (isOpen && starEnergy > 0.02) ensureAnimationLoop();
     }
@@ -2513,17 +2712,46 @@
       modelsTitleEl.textContent = tr('selectModel');
       modelsBackBtn.setAttribute('aria-label', tr('back'));
       modelsBackBtn.title = tr('back');
+      modelsScrollEl.setAttribute('aria-label', tr('modelsListLabel'));
+      if (portalEl) portalEl.setAttribute('aria-label', tr('dialogLabel'));
       footerUsageBtn._labelEl.textContent = tr('viewUsage');
       footerNativeBtn._labelEl.textContent = tr('nativeMenu');
 
       while (modelsScrollEl.firstChild) modelsScrollEl.removeChild(modelsScrollEl.firstChild);
 
-      var items = (catalog && Array.isArray(catalog.items)) ? catalog.items : [];
-      if (items.length === 0) {
+      var allItems = (catalog && Array.isArray(catalog.items)) ? catalog.items : [];
+      var showFilter = allItems.length >= 10;
+      if (modelsFilterWrap && modelsFilterInput) {
+        modelsFilterWrap.style.display = showFilter ? 'block' : 'none';
+        modelsFilterInput.setAttribute('placeholder', tr('filterPlaceholder'));
+        modelsFilterInput.setAttribute('aria-label', tr('filterPlaceholder'));
+        if (!showFilter && modelsFilterQuery) {
+          modelsFilterQuery = '';
+          modelsFilterInput.value = '';
+        }
+      }
+
+      if (allItems.length === 0) {
         var emptyEl = doc.createElement('div');
         emptyEl.className = 'ptmod-ces-empty';
         emptyEl.textContent = tr('emptyModels');
         modelsScrollEl.appendChild(emptyEl);
+        return;
+      }
+
+      var q = showFilter ? modelsFilterQuery.trim().toLowerCase() : '';
+      var items = q
+        ? allItems.filter(function (it) {
+            return String(it.label || '').toLowerCase().indexOf(q) >= 0 ||
+              String(it.base || '').toLowerCase().indexOf(q) >= 0;
+          })
+        : allItems;
+
+      if (items.length === 0) {
+        var noMatchEl = doc.createElement('div');
+        noMatchEl.className = 'ptmod-ces-empty';
+        noMatchEl.textContent = tr('noMatchingModels');
+        modelsScrollEl.appendChild(noMatchEl);
         return;
       }
 
@@ -2550,12 +2778,17 @@
           if (item.warningText) {
             var warnEl = doc.createElement('span');
             warnEl.className = 'ptmod-ces-warn-dot';
+            warnEl.setAttribute('tabindex', '0');
+            warnEl.setAttribute('role', 'img');
+            warnEl.setAttribute('aria-label', item.warningText);
             warnEl.appendChild(makeSvg(doc, '0 0 24 24', [
               'm21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3',
               'M12 9v4', 'M12 17h.01',
             ]));
             warnEl.addEventListener('mouseenter', function () { showTooltip(warnEl, item.warningText); });
             warnEl.addEventListener('mouseleave', function () { hideTooltip(warnEl); });
+            warnEl.addEventListener('focus', function () { showTooltip(warnEl, item.warningText); });
+            warnEl.addEventListener('blur', function () { hideTooltip(warnEl); });
             left.appendChild(warnEl);
           }
 
@@ -2564,8 +2797,13 @@
             badgeEl.className = 'ptmod-ces-badge';
             badgeEl.textContent = item.badge;
             if (item.tagDescription) {
+              badgeEl.setAttribute('tabindex', '0');
+              badgeEl.setAttribute('role', 'note');
+              badgeEl.setAttribute('aria-label', item.badge + ': ' + item.tagDescription);
               badgeEl.addEventListener('mouseenter', function () { showTooltip(badgeEl, item.tagDescription); });
               badgeEl.addEventListener('mouseleave', function () { hideTooltip(badgeEl); });
+              badgeEl.addEventListener('focus', function () { showTooltip(badgeEl, item.tagDescription); });
+              badgeEl.addEventListener('blur', function () { hideTooltip(badgeEl); });
             }
             left.appendChild(badgeEl);
           }
@@ -2604,84 +2842,91 @@
       }
     }
 
-    function renderPrefsPane() {
-      if (!prefsBodyEl) return;
-      prefsTitleEl.textContent = tr('preferences');
-      if (prefsResetBtn) prefsResetBtn.textContent = tr('restoreDefaults');
+    function buildPrefsDom() {
+      if (!prefsBodyEl || prefsControls) return;
       while (prefsBodyEl.firstChild) prefsBodyEl.removeChild(prefsBodyEl.firstChild);
 
-      function addSegGroup(labelText, key, items) {
-        var grp = doc.createElement('div');
-        grp.className = 'ptmod-ces-pref-group';
-        var lbl = doc.createElement('div');
-        lbl.className = 'ptmod-ces-pref-label';
-        lbl.textContent = labelText;
-        var seg = doc.createElement('div');
-        seg.className = 'ptmod-ces-seg';
-        for (var i = 0; i < items.length; i += 1) {
-          (function (opt) {
-            var btn = doc.createElement('button');
-            btn.type = 'button';
-            btn.className = 'ptmod-ces-seg-btn';
-            btn.textContent = opt.label;
-            btn.setAttribute('aria-pressed', settings[key] === opt.value ? 'true' : 'false');
-            btn.addEventListener('click', function (ev) {
-              ev.stopPropagation();
-              var patch = {};
-              patch[key] = opt.value;
-              applyConfig(patch, true);
-              renderPrefsPane();
-            });
-            seg.appendChild(btn);
-          })(items[i]);
-        }
-        grp.appendChild(lbl);
-        grp.appendChild(seg);
-        prefsBodyEl.appendChild(grp);
+      var segDefs = [
+        { key: 'entryMode', labelKey: 'entryModeLabel', opts: [
+          { value: 'slider-first', labelKey: 'entrySliderFirst' },
+          { value: 'model-first', labelKey: 'entryModelFirst' },
+        ] },
+        { key: 'motion', labelKey: 'motionLabel', opts: [
+          { value: 'full', labelKey: 'motionFull' },
+          { value: 'fast', labelKey: 'motionFast' },
+          { value: 'quick', labelKey: 'motionQuick' },
+        ] },
+        { key: 'reachedTicks', labelKey: 'ticksLabel', opts: [
+          { value: 'codex', labelKey: 'ticksCodex' },
+          { value: 'dim', labelKey: 'ticksDim' },
+          { value: 'hidden', labelKey: 'ticksHidden' },
+        ] },
+        { key: 'language', labelKey: 'languageLabel', opts: [
+          { value: 'auto', labelKey: 'langAuto' },
+          { value: 'zh-CN', labelKey: 'langZh' },
+          { value: 'en', labelKey: 'langEn' },
+        ] },
+      ];
+
+      var segGroups = [];
+      for (var s = 0; s < segDefs.length; s += 1) {
+        (function (def) {
+          var grp = doc.createElement('div');
+          grp.className = 'ptmod-ces-pref-group';
+          var lbl = doc.createElement('div');
+          lbl.className = 'ptmod-ces-pref-label';
+          var seg = doc.createElement('div');
+          seg.className = 'ptmod-ces-seg';
+          seg.setAttribute('role', 'group');
+          var btns = [];
+          for (var i = 0; i < def.opts.length; i += 1) {
+            (function (opt) {
+              var btn = doc.createElement('button');
+              btn.type = 'button';
+              btn.className = 'ptmod-ces-seg-btn';
+              btn.addEventListener('click', function (ev) {
+                ev.stopPropagation();
+                var patch = {};
+                patch[def.key] = opt.value;
+                applyConfig(patch, true);
+                renderPrefsPane();
+              });
+              seg.appendChild(btn);
+              btns.push({ value: opt.value, labelKey: opt.labelKey, btn: btn });
+            })(def.opts[i]);
+          }
+          grp.appendChild(lbl);
+          grp.appendChild(seg);
+          prefsBodyEl.appendChild(grp);
+          segGroups.push({ key: def.key, labelKey: def.labelKey, labelEl: lbl, segEl: seg, btns: btns });
+        })(segDefs[s]);
       }
-
-      addSegGroup(tr('entryModeLabel'), 'entryMode', [
-        { value: 'slider-first', label: tr('entrySliderFirst') },
-        { value: 'model-first', label: tr('entryModelFirst') },
-      ]);
-
-      addSegGroup(tr('motionLabel'), 'motion', [
-        { value: 'full', label: tr('motionFull') },
-        { value: 'fast', label: tr('motionFast') },
-        { value: 'quick', label: tr('motionQuick') },
-      ]);
-
-      addSegGroup(tr('ticksLabel'), 'reachedTicks', [
-        { value: 'codex', label: tr('ticksCodex') },
-        { value: 'dim', label: tr('ticksDim') },
-        { value: 'hidden', label: tr('ticksHidden') },
-      ]);
 
       var togglesGrp = doc.createElement('div');
       togglesGrp.className = 'ptmod-ces-pref-group ptmod-ces-toggles-group';
       var tLbl = doc.createElement('div');
       tLbl.className = 'ptmod-ces-pref-label';
-      tLbl.textContent = tr('togglesLabel');
       togglesGrp.appendChild(tLbl);
 
-      var toggles = [
-        { key: 'enablePersistentMode', label: tr('togglePersistent'), violet: true },
-        { key: 'showSparkles', label: tr('toggleSparkles') },
-        { key: 'showQuotaWarning', label: tr('toggleWarning') },
-        { key: 'showSelectEffortLabel', label: tr('toggleOpenLabel') },
-        { key: 'rememberPerModelEffort', label: tr('toggleRemember') },
+      var toggleDefs = [
+        { key: 'enablePersistentMode', labelKey: 'togglePersistent', violet: true },
+        { key: 'showSparkles', labelKey: 'toggleSparkles' },
+        { key: 'showQuotaWarning', labelKey: 'toggleWarning' },
+        { key: 'showSelectEffortLabel', labelKey: 'toggleOpenLabel' },
+        { key: 'rememberPerModelEffort', labelKey: 'toggleRemember' },
       ];
-      for (var t = 0; t < toggles.length; t += 1) {
+      var switches = [];
+      for (var t = 0; t < toggleDefs.length; t += 1) {
         (function (item) {
           var row = doc.createElement('button');
           row.type = 'button';
           row.className = 'ptmod-ces-toggle-row';
+          row.setAttribute('role', 'switch');
           var txt = doc.createElement('span');
-          txt.textContent = item.label;
           var sw = doc.createElement('span');
           sw.className = 'ptmod-ces-switch';
+          sw.setAttribute('aria-hidden', 'true');
           if (item.violet) sw.setAttribute('data-violet', '1');
-          sw.setAttribute('data-on', settings[item.key] ? '1' : '0');
           row.appendChild(txt);
           row.appendChild(sw);
           row.addEventListener('click', function (ev) {
@@ -2692,23 +2937,61 @@
             renderPrefsPane();
           });
           togglesGrp.appendChild(row);
-        })(toggles[t]);
+          switches.push({ key: item.key, labelKey: item.labelKey, row: row, labelEl: txt, sw: sw });
+        })(toggleDefs[t]);
       }
       prefsBodyEl.appendChild(togglesGrp);
+      prefsControls = { segGroups: segGroups, togglesLabelEl: tLbl, switches: switches };
+    }
+
+    function renderPrefsPane() {
+      if (!prefsBodyEl) return;
+      if (!prefsControls) buildPrefsDom();
+      prefsTitleEl.textContent = tr('preferences');
+      if (prefsBackBtnEl) {
+        prefsBackBtnEl.setAttribute('aria-label', tr('back'));
+        prefsBackBtnEl.title = tr('back');
+      }
+      if (prefsResetBtn) prefsResetBtn.textContent = tr('restoreDefaults');
+      if (prefsVersionCap) prefsVersionCap.textContent = 'v' + BUNDLE_VERSION;
+      if (portalEl) portalEl.setAttribute('aria-label', tr('dialogLabel'));
+
+      for (var s = 0; s < prefsControls.segGroups.length; s += 1) {
+        var grp = prefsControls.segGroups[s];
+        var grpLabel = tr(grp.labelKey);
+        grp.labelEl.textContent = grpLabel;
+        grp.segEl.setAttribute('aria-label', grpLabel);
+        for (var i = 0; i < grp.btns.length; i += 1) {
+          var b = grp.btns[i];
+          b.btn.textContent = tr(b.labelKey);
+          b.btn.setAttribute('aria-pressed', settings[grp.key] === b.value ? 'true' : 'false');
+        }
+      }
+
+      prefsControls.togglesLabelEl.textContent = tr('togglesLabel');
+      for (var t = 0; t < prefsControls.switches.length; t += 1) {
+        var swItem = prefsControls.switches[t];
+        var isOn = Boolean(settings[swItem.key]);
+        swItem.labelEl.textContent = tr(swItem.labelKey);
+        swItem.row.setAttribute('aria-checked', isOn ? 'true' : 'false');
+        swItem.sw.setAttribute('data-on', isOn ? '1' : '0');
+      }
     }
 
     function computeCardHeight(pane) {
       if (pane === 'effort') return EFFORT_PANE_HEIGHT;
-      if (pane === 'prefs') return 400;
+      if (pane === 'prefs') return 448;
       var count = (catalog && Array.isArray(catalog.items)) ? catalog.items.length : 1;
+      var filterH = count >= 10 ? 34 : 0;
       var listH = Math.max(54, Math.min(284, count * 37 + 12));
-      return 40 + listH + 40;
+      return 40 + filterH + listH + 40;
     }
 
     function updateTriggerOpenAppearance() {
       if (!activeTrigger || !activeTrigger.isConnected) return;
       activeTrigger.setAttribute('data-ptmod-ces-open', isOpen ? '1' : '0');
-      var wideEnough = !activeTrigger.offsetWidth || activeTrigger.offsetWidth >= 88;
+      var minW = resolveLang() === 'zh-CN' ? 88 : 108;
+      var wideEnough = !activeTrigger.offsetWidth || activeTrigger.offsetWidth >= minW;
       var showSelecting = isOpen && currentPane === 'effort' && settings.showSelectEffortLabel && wideEnough;
       activeTrigger.setAttribute('data-ptmod-ces-selecting', showSelecting ? '1' : '0');
       if (showSelecting) {
@@ -2718,7 +3001,36 @@
       }
     }
 
-    function setPane(nextPane) {
+    function focusActivePane(pane) {
+      var target = null;
+      if (pane === 'effort') {
+        target = (catalog && catalog.activeItem && catalog.activeItem.isMultiEffort)
+          ? railEl
+          : ((fixedInfBtnEl && settings.enablePersistentMode) ? fixedInfBtnEl : headerBtn);
+      } else if (pane === 'models') {
+        if (modelsScrollEl) {
+          var activeRow = modelsScrollEl.querySelector('.ptmod-ces-model-row[data-active="1"]');
+          if (activeRow && !activeRow.disabled) target = activeRow;
+          else {
+            var allRows = modelsScrollEl.querySelectorAll('.ptmod-ces-model-row');
+            for (var i = 0; i < allRows.length; i += 1) {
+              if (!allRows[i].disabled) { target = allRows[i]; break; }
+            }
+          }
+        }
+        if (!target) target = modelsBackBtn;
+        if (target && typeof target.scrollIntoView === 'function') {
+          try { target.scrollIntoView({ block: 'nearest' }); } catch (_e) {}
+        }
+      } else if (pane === 'prefs') {
+        target = prefsBackBtnEl;
+      }
+      if (target && typeof target.focus === 'function') {
+        try { target.focus({ preventScroll: true }); } catch (_e) {}
+      }
+    }
+
+    function setPane(nextPane, opts) {
       hideTooltip();
       currentPane = nextPane;
       effortPaneEl.setAttribute('data-hidden', nextPane !== 'effort' ? '1' : '0');
@@ -2737,6 +3049,7 @@
       updateTriggerOpenAppearance();
       alignPopover();
       if (nextPane === 'effort') scheduleRailResizeSync();
+      if (opts && opts.focus) focusActivePane(nextPane);
       ensureAnimationLoop();
     }
 
@@ -2759,7 +3072,7 @@
       var placeTop = spaceAbove >= h || spaceAbove >= spaceBelow;
       var availSpace = placeTop ? spaceAbove : spaceBelow;
 
-      cardEl.style.maxHeight = Math.max(EFFORT_PANE_HEIGHT, Math.min(452, Math.round(availSpace))) + 'px';
+      cardEl.style.maxHeight = Math.max(EFFORT_PANE_HEIGHT, Math.min(472, Math.round(availSpace))) + 'px';
 
       if (placeTop) {
         portalEl.setAttribute('data-placement', 'top');
@@ -2777,6 +3090,7 @@
     /* ── Luminous Radial-Bokeh Starfield + Unclipped Micro-Burst + Physics Loop ─ */
     function drawStarfieldAndBurst(ts) {
       var reduced = prefersReducedMotion(win);
+      var dpr = getCanvasDpr();
       if (starCtx && starCanvas) {
         starCtx.clearRect(0, 0, starCanvas.width, starCanvas.height);
         if (settings.showSparkles && lastStarEnergy > 0.02 && !reduced) {
@@ -2792,9 +3106,9 @@
             var y = s.yFrac * h + Math.sin(t * 1.35 + s.phase) * (s.isDust ? 0.45 : 0.75);
             var twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * s.twinkleFreq + s.phase));
             var alpha = twinkle * lastStarEnergy * (s.isDust ? 0.85 : 1);
-            var cx = x * 2;
-            var cy = y * 2;
-            var r = s.baseR * 2;
+            var cx = x * dpr;
+            var cy = y * dpr;
+            var r = s.baseR * dpr;
 
             if (typeof starCtx.createRadialGradient === 'function') {
               var haloR = r * (s.isHero ? 3.4 : (s.isDust ? 2.2 : 2.6));
@@ -2836,12 +3150,14 @@
             var u = elapsed / BURST_DURATION_MS;
             var ease = 1 - Math.pow(1 - u, 3);
             var fade = 1 - u;
+            var half = burstCanvas.width / 2;
+            var unit = dpr / 2;
             for (var b = 0; b < 18; b += 1) {
               var angle = b * 2.39996 + 0.25;
-              var dist = 24 + (10 + (b % 5) * 3.5) * ease;
-              var bx = 72 + Math.cos(angle) * dist;
-              var by = 72 + Math.sin(angle) * dist;
-              var br = (b % 3 === 0 ? 3.0 : 1.9) * (0.45 + 0.55 * fade);
+              var dist = (24 + (10 + (b % 5) * 3.5) * ease) * unit;
+              var bx = half + Math.cos(angle) * dist;
+              var by = half + Math.sin(angle) * dist;
+              var br = (b % 3 === 0 ? 3.0 : 1.9) * unit * (0.45 + 0.55 * fade);
               burstCtx.beginPath();
               burstCtx.arc(bx, by, br, 0, Math.PI * 2);
               burstCtx.fillStyle = b % 2 === 0
@@ -2943,6 +3259,10 @@
       wheelAccum = 0;
       wheelLastEventMs = 0;
       wheelLastStepMs = 0;
+      modelsFilterQuery = '';
+      if (modelsFilterInput) modelsFilterInput.value = '';
+      typeAheadBuf = '';
+      if (typeAheadTimer !== null) { clearTimeout(typeAheadTimer); typeAheadTimer = null; }
       cancelQuotaWarning();
 
       isOpen = true;
@@ -2950,7 +3270,7 @@
       portalEl.setAttribute('aria-hidden', 'false');
 
       var startPane = (settings.entryMode === 'model-first' || (!item || (!item.isMultiEffort && !settings.enablePersistentMode))) ? 'models' : 'effort';
-      setPane(startPane);
+      setPane(startPane, { focus: true });
       return true;
     }
 
@@ -2959,6 +3279,10 @@
       wheelAccum = 0;
       wheelLastEventMs = 0;
       wheelLastStepMs = 0;
+      if (typeAheadTimer !== null) { clearTimeout(typeAheadTimer); typeAheadTimer = null; }
+      typeAheadBuf = '';
+      modelsFilterQuery = '';
+      if (modelsFilterInput) modelsFilterInput.value = '';
       if (!isOpen) return;
       isOpen = false;
       dragging = false;
@@ -3028,8 +3352,10 @@
       suppressedTriggerKeyUp = '';
     }
 
-    function syncAllTriggers() {
+    function syncAllTriggers(opts) {
       if (disposed || inSyncTriggers || !doc || typeof doc.querySelectorAll !== 'function') return;
+      var fromObserver = Boolean(opts && opts.fromObserver);
+      var pendingDeactivate = false;
       inSyncTriggers = true;
       try {
         boundTriggers.forEach(function (t) {
@@ -3046,50 +3372,70 @@
 
         for (var i = 0; i < triggers.length; i += 1) {
           var trg = triggers[i];
+          var wasBound = boundTriggers.has(trg);
           bindTrigger(trg);
           var info = readTriggerSelection(trg);
+          var domText = info ? info.fullLabel : String(trg.textContent || '');
+          var prevDomSnap = lastTriggerDomSnap ? lastTriggerDomSnap.get(trg) : null;
 
-          // Detect external native effort downgrade while ∞ Persistent is ON
+          // Skip expensive 85-hop React Fiber walk during streaming observer ticks when closed & text unchanged
+          var shouldInspectFiber = !fromObserver || isOpen || persistentArmed || !wasBound || !prevDomSnap || prevDomSnap.text !== domText;
+          if (lastTriggerDomSnap) lastTriggerDomSnap.set(trg, { text: domText });
+
           var downgradedExternally = false;
-          var trgCtx = (!info || (!info.isOrchestrator && !info.hasContextSuffix))
-            ? findModelSelectorContext(doc, trg)
-            : null;
-          var trgCat = (trgCtx && trgCtx.provider)
-            ? buildCatalogFromFiber(trgCtx.provider, null, settings.rememberPerModelEffort ? settings.modelEfforts : null)
-            : null;
-          var trgItem = trgCat && trgCat.activeItem ? trgCat.activeItem : null;
-          if (trgItem && lastObservedByTrigger) {
-            var prevObs = lastObservedByTrigger.get(trg);
-            var curObs = { base: trgItem.base, effortId: trgItem.currentEffort || '' };
-            if (persistentArmed && !committedOptimistic && trgItem.isMultiEffort) {
-              var hi = highestEnabledIndexFor(trgItem.levels);
-              if (hi >= 0 && trgItem.activeIndex !== hi) {
-                downgradedExternally = true;
-                lastObservedByTrigger.set(trg, curObs);
-                if (prevObs && (prevObs.base !== curObs.base || prevObs.effortId !== curObs.effortId)) {
-                  inSyncTriggers = false;
-                  deactivatePersistentMode(isOpen);
-                  return;
+          if (shouldInspectFiber) {
+            var trgCtx = (!info || (!info.isOrchestrator && !info.hasContextSuffix))
+              ? findModelSelectorContext(doc, trg)
+              : null;
+            var trgCat = (trgCtx && trgCtx.provider)
+              ? buildCatalogFromFiber(trgCtx.provider, null, settings.rememberPerModelEffort ? settings.modelEfforts : null, resolveLang())
+              : null;
+            var trgItem = trgCat && trgCat.activeItem ? trgCat.activeItem : null;
+            if (trgItem && lastObservedByTrigger) {
+              var prevObs = lastObservedByTrigger.get(trg);
+              var curObs = { base: trgItem.base, effortId: trgItem.currentEffort || '' };
+              if (persistentArmed && !committedOptimistic && trgItem.isMultiEffort) {
+                var hi = highestEnabledIndexFor(trgItem.levels);
+                if (hi >= 0 && trgItem.activeIndex !== hi) {
+                  downgradedExternally = true;
+                  lastObservedByTrigger.set(trg, curObs);
+                  if (prevObs && (prevObs.base !== curObs.base || prevObs.effortId !== curObs.effortId)) {
+                    pendingDeactivate = true;
+                  }
                 }
               }
+              if (!downgradedExternally) lastObservedByTrigger.set(trg, curObs);
             }
-            if (!downgradedExternally) lastObservedByTrigger.set(trg, curObs);
           }
 
           if (info && info.effortSpan) {
-            if (settings.enabled && !info.isOrchestrator && !info.hasContextSuffix && persistentArmed && !downgradedExternally) {
+            if (settings.enabled && !info.isOrchestrator && !info.hasContextSuffix && persistentArmed && !downgradedExternally && !pendingDeactivate) {
               info.effortSpan.setAttribute('data-ptmod-ces-effort-badge', 'persistent');
               info.effortSpan.setAttribute('data-ptmod-ces-persistent-label', persistentLbl);
+              if (info.effortSpan.style && typeof info.effortSpan.style.setProperty === 'function' && win && typeof win.getComputedStyle === 'function') {
+                try {
+                  var trgFs = win.getComputedStyle(trg).fontSize;
+                  if (trgFs && /^\d+(?:\.\d+)?px$/.test(trgFs)) {
+                    info.effortSpan.style.setProperty('--ptmod-ces-trigger-fs', trgFs);
+                  }
+                } catch (_e) {}
+              }
               triggerBadgeMarks.add(info.effortSpan);
               liveSpans.add(info.effortSpan);
             } else if (settings.enabled && !info.isOrchestrator && !info.hasContextSuffix && isExplicitTopEffortId(info.effortId)) {
               info.effortSpan.setAttribute('data-ptmod-ces-effort-badge', 'top');
               info.effortSpan.removeAttribute('data-ptmod-ces-persistent-label');
+              if (info.effortSpan.style && typeof info.effortSpan.style.removeProperty === 'function') {
+                info.effortSpan.style.removeProperty('--ptmod-ces-trigger-fs');
+              }
               triggerBadgeMarks.add(info.effortSpan);
               liveSpans.add(info.effortSpan);
             } else {
               info.effortSpan.removeAttribute('data-ptmod-ces-effort-badge');
               info.effortSpan.removeAttribute('data-ptmod-ces-persistent-label');
+              if (info.effortSpan.style && typeof info.effortSpan.style.removeProperty === 'function') {
+                info.effortSpan.style.removeProperty('--ptmod-ces-trigger-fs');
+              }
             }
           }
         }
@@ -3099,12 +3445,18 @@
             try {
               span.removeAttribute('data-ptmod-ces-effort-badge');
               span.removeAttribute('data-ptmod-ces-persistent-label');
+              if (span.style && typeof span.style.removeProperty === 'function') {
+                span.style.removeProperty('--ptmod-ces-trigger-fs');
+              }
             } catch (_e) {}
             triggerBadgeMarks.delete(span);
           }
         });
       } finally {
         inSyncTriggers = false;
+      }
+      if (pendingDeactivate && !disposed) {
+        deactivatePersistentMode(isOpen);
       }
     }
 
@@ -3154,15 +3506,7 @@
         suppressedTriggerKeyUp = ev.key;
         return;
       }
-      var opened = openPopover(trg);
-      if (opened && currentPane === 'effort') {
-        var focusTarget = (catalog && catalog.activeItem && catalog.activeItem.isMultiEffort)
-          ? railEl
-          : ((fixedInfBtnEl && settings.enablePersistentMode) ? fixedInfBtnEl : headerBtn);
-        if (focusTarget && typeof focusTarget.focus === 'function') {
-          try { focusTarget.focus({ preventScroll: true }); } catch (_e) {}
-        }
-      }
+      openPopover(trg);
       suppressedTriggerKeyUp = (doc.activeElement === trg) ? ev.key : '';
     }
 
@@ -3215,8 +3559,17 @@
       if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
+        if (currentPane === 'models' && modelsFilterQuery) {
+          modelsFilterQuery = '';
+          if (modelsFilterInput) modelsFilterInput.value = '';
+          renderModelsList();
+          if (modelsFilterInput && typeof modelsFilterInput.focus === 'function') {
+            try { modelsFilterInput.focus({ preventScroll: true }); } catch (_e) {}
+          }
+          return;
+        }
         if (currentPane !== 'effort' && catalog && catalog.activeItem && (catalog.activeItem.isMultiEffort || settings.enablePersistentMode)) {
-          setPane('effort');
+          setPane('effort', { focus: true });
         } else {
           closePopover(true);
         }
@@ -3249,7 +3602,7 @@
       syncTimer = setTimeout(function () {
         syncTimer = null;
         if (disposed) return;
-        syncAllTriggers();
+        syncAllTriggers({ fromObserver: true });
         syncThemeImmediate();
       }, SYNC_THROTTLE_MS);
     }
@@ -3386,6 +3739,10 @@
       if (syncTimer !== null) { clearTimeout(syncTimer); syncTimer = null; }
       if (usagePollTimer !== null) { clearTimeout(usagePollTimer); usagePollTimer = null; }
       if (railResizeTimer !== null) { clearTimeout(railResizeTimer); railResizeTimer = null; }
+      if (typeAheadTimer !== null) { clearTimeout(typeAheadTimer); typeAheadTimer = null; }
+      typeAheadBuf = '';
+      modelsFilterQuery = '';
+      if (railResizeObserver) { try { railResizeObserver.disconnect(); } catch (_e) {} railResizeObserver = null; }
       if (bodyObserver) { try { bodyObserver.disconnect(); } catch (_e) {} bodyObserver = null; }
       if (htmlThemeObserver) { try { htmlThemeObserver.disconnect(); } catch (_e) {} htmlThemeObserver = null; }
       if (bodyThemeObserver) { try { bodyThemeObserver.disconnect(); } catch (_e) {} bodyThemeObserver = null; }
@@ -3412,6 +3769,9 @@
         try {
           span.removeAttribute('data-ptmod-ces-effort-badge');
           span.removeAttribute('data-ptmod-ces-persistent-label');
+          if (span.style && typeof span.style.removeProperty === 'function') {
+            span.style.removeProperty('--ptmod-ces-trigger-fs');
+          }
         } catch (_e) {}
       });
       triggerBadgeMarks.clear();
@@ -3420,7 +3780,26 @@
       if (tooltipEl && tooltipEl.parentNode) tooltipEl.parentNode.removeChild(tooltipEl);
       if (styleEl && styleEl.parentNode) styleEl.parentNode.removeChild(styleEl);
       doc.documentElement.removeAttribute('data-ptmod-ces-cloaked');
+      activeTrigger = null;
+      activeCtx = null;
+      catalog = null;
+      tooltipAnchor = null;
       portalEl = null;
+      cardEl = null;
+      effortPaneEl = null;
+      modelsPaneEl = null;
+      prefsPaneEl = null;
+      railEl = null;
+      starCanvas = null;
+      starCtx = null;
+      burstCanvas = null;
+      burstCtx = null;
+      warningWrapEl = null;
+      modelsFilterWrap = null;
+      modelsFilterInput = null;
+      prefsBackBtnEl = null;
+      prefsVersionCap = null;
+      prefsControls = null;
       tooltipEl = null;
       styleEl = null;
     }
