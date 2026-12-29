@@ -2,6 +2,25 @@
 
 All notable changes to **Codex Effort Slider (`agy-infinity`)** — canonical Antigravity plugin ID `agy-powertools-mods-codex-effort-slider` — are documented in this file.
 
+## [1.4.0] - 2026-12-28
+
+### Codex Persistent Mode (`∞`) UI Evolution — Isolation Barrier & Repulsion-Then-Snap
+- Separated the maximum regular reasoning effort stop from an enlarged, sculptural `34px` circular `∞` orb via a clean `12px` negative-space isolation gap (zero drawn lines or boxy focus outlines during pointer interactions) and a mathematically symmetric lemniscate `∞` icon.
+- Implemented a pure, testable two-stage magnetic barrier physics model (`evaluatePersistentBarrier()`): dragging past the rightmost regular stop no longer snaps immediately into Persistent Mode — it first resists with genuine same-pole repulsion (backward knob pushback, synchronized fill-capsule compression, subtle tactile squish, outward `∞` orb retreat, ambient violet mist, and clockwise SVG charge arc) and elastically springs back if released early; only pulling decisively across the barrier threshold flips repulsion into magnetic snap-in with hysteresis, smooth nebula rail merge, and release-to-confirm commitment.
+- Added calm two-step intentional confirmation for clicking the `∞` orb (and fixed-effort `∞` pill) and keyboard `ArrowRight` / `End` crossing from the highest effort stop (`Enter Persistent?` inline header prompt, `6.5s` auto-timeout, `Escape` / boundary keys cancel pending confirmation cleanly), while preventing mouse wheel / trackpad inertia from ever crossing the barrier accidentally and ensuring left-drag exit from Persistent Mode never flashes rightward repulsion.
+- Upgraded activated Persistent Mode to a rich, mystical flowing cosmic nebula (deep indigo-to-violet gradient, dual counter-drifting silk aurora waves, canvas-rendered drifting nebula clouds, stratified non-clumping starfield, soft breathing ambient violet rail glow, and frameless luminous violet composer `∞ 持续 / ∞ Persistent` typography with zero React text-node mutation).
+
+### Persistent Mode (`∞`) Methodology Evolution — Goal Re-Auditing & Harsh Self-Critique
+- Re-engineered `PreInvocation` and `Stop` hook directives (`scripts/persistent-hook.mjs`) so Persistent Mode explicitly forbids mindless continuation or padding of previous turns; every round instead re-examines the user’s initial request and latent/implicit needs, harshly critiques completed deliverables against real evidence, and re-anchors the single highest-impact gap toward the user’s true goal as the next finish line.
+- Added credential/secret-redacted Goal Anchor tracking (`sanitizeGoalSnippet()` + bounded 64 KiB read-only `extractInitialGoalFromTranscript()` supporting `transcriptPath` / `transcript_path` so even mid-conversation activation recovers the true Turn-1 opening user request while preserving distinct `latestUserNote` follow-ups and surviving OFF→ON re-arms) alongside progressive round critique lenses (Round 1 intent/blind-spot audit, Round 2 real-world adversarial verification, Round 3+ coherence & convergence).
+- Updated `lib/store.mjs` (`summarizePersistentSessions`) and the Aux Pane Control Panel (`lib/web-ui.mjs`) with crisp narrow-sidebar-safe `Goal Audit` / `Strict Verify` / `UI Polish` (`目标重审` / `严格证伪` / `体验打磨`) labels and each tracked session’s sanitized goal anchor preview.
+
+### DeepSeek Harness (DSH) Dual-Platform Support
+- Added complete `v1.4.0`-parity DSH bundle in the same repository (`index.js`, `client.js`, `lib/dsh-persistent.mjs`, `cordis.patch.yml`, `locale/{en,zh}.json`, `icon.svg`, `docs/DETAIL*.md`) with zero breaking changes to Antigravity Desktop.
+- Host plugin (`index.js` + `lib/dsh-persistent.mjs`) reuses `v1.4.0` Goal Re-Audit directives, secret-redacting `initialGoal` / `latestUserNote` tracking, `user/message` cancel parsing, `events` Turn-1 backfill, lockfile-safe `persistent.session` actions, and top-level-only `agent/turn-stopping` followups; state lives cleanly under `$DSH_HOME/agy-infinity/data` outside Antigravity.
+- Client plugin (`client.js`) replicates the frameless `∞` composer toggle, clean `12px` negative-space isolation gap, `34px` symmetric lemniscate `∞` orb, repulsion-then-snap drag physics with synchronous ref guards & mid-drag `Escape` cancel, `6.5s` two-step confirmation, 5-cloud cosmic nebula + dual aurora silk waves + 34-star bokeh canvas, keyboard-only focus rings, Light/Dark theme tracking, and narrow-width-safe Settings page (`Goal Audit` / `Strict Verify` / `UI Polish` + per-session `initialGoal` previews).
+- Extended `scripts/verify-integrity.mjs` and added `tests/dsh-persistent.test.mjs` and `tests/dsh-client.test.mjs`.
+
 ## [1.3.0] - 2026-12-27
 
 ### Persistent Mode (`∞`) & Recursive Self-Iteration

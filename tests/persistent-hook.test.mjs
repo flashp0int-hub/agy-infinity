@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
@@ -10,9 +10,11 @@ import {
   buildPreInvocationPrompt,
   buildStopContinuationReason,
   evaluateHookEvent,
+  extractInitialGoalFromTranscript,
   hasRuntimeError,
   isExecutedDirectly,
   isExplicitUserCancel,
+  sanitizeGoalSnippet,
 } from '../scripts/persistent-hook.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -493,4 +495,180 @@ test('Hook respects paused/cancelled PreInvocation, tuned sustained-spin guard, 
   assert.equal(Object.keys(pruned.nextSessions).length, 50);
   assert.ok(Object.hasOwn(pruned.nextSessions, 'keepActive'), 'Active session must outrank newer cancelled sessions during pruning');
   assert.ok(Object.hasOwn(pruned.nextSessions, 'new-active'));
+});
+
+test('v1.4.0 Goal Re-Audit & Harsh Self-Critique: captures redacted initialGoal + follow-up note, preserves across re-arms, and enforces anti-continuation progressive critique', () => {
+  // Secret redaction strips tokens/keys/passwords cleanly WITHOUT offset corruption and handles quoted spaces
+  const redacted = sanitizeGoalSnippet('Deploy with sk-proj-abcdefghijklmnop123456 and ghp_1234567890abcdefghij1234 and password="mySecret99" and Bearer eyJhbGciOiJIUzI1NiJ9.abc.def');
+  assert.equal(redacted, 'Deploy with [REDACTED] and [REDACTED] and password=[REDACTED] and [REDACTED]');
+  assert.equal(sanitizeGoalSnippet('login with password="my secret pass" now'), 'login with password=[REDACTED] now');
+  assert.equal(sanitizeGoalSnippet("use api_key='top secret key 123' please"), 'use api_key=[REDACTED] please');
+
+  // Wrapped <USER_REQUEST> cancel phrases still cancel immediately
+  assert.equal(isExplicitUserCancel('<USER_REQUEST>\n/stop\n</USER_REQUEST>\n<ADDITIONAL_METADATA>local time</ADDITIONAL_METADATA>'), true);
+  assert.equal(isExplicitUserCancel('<USER_REQUEST>\n停止持续模式\n</USER_REQUEST>'), true);
+
+  const cfg = { enabled: true, enablePersistentMode: true, persistentMode: true, persistentActivatedAt: 1000, persistentStrategy: 'recursive' };
+
+  // 1. Initial PreInvocation captures initialGoal and injects goal-anchored harsh self-critique directive
+  const pre1 = evaluateHookEvent(
+    { hookEventName: 'PreInvocation', conversationId: 'goal-conv', rootConversationId: 'goal-conv', lastUserInput: '把 agy-Infinity 的 UI 和持续模式升级到原版 Codex 水准' },
+    { config: cfg, sessions: {}, lang: 'zh-CN', now: 1000 }
+  );
+  assert.equal(pre1.nextSessions['goal-conv'].initialGoal, '把 agy-Infinity 的 UI 和持续模式升级到原版 Codex 水准');
+  const sysMsg = pre1.output.injectSteps[0].systemMessage.systemMessage;
+  assert.ok(sysMsg.includes('严禁机械续写或无意义增加下文'));
+  assert.ok(sysMsg.includes('把 agy-Infinity 的 UI 和持续模式升级到原版 Codex 水准'));
+  assert.ok(sysMsg.includes('严厉审视与自我批评'));
+
+  // 2. Follow-up user message updates latestUserNote WITHOUT overwriting initialGoal or duplicating injectSteps
+  const pre2 = evaluateHookEvent(
+    { hookEventName: 'PreInvocation', conversationId: 'goal-conv', rootConversationId: 'goal-conv', lastUserInput: '升级后装入本机实测验证' },
+    { config: cfg, sessions: pre1.nextSessions, lang: 'zh-CN', now: 2000 }
+  );
+  assert.deepEqual(pre2.output, {});
+  assert.equal(pre2.mutated, true);
+  assert.equal(pre2.nextSessions['goal-conv'].initialGoal, '把 agy-Infinity 的 UI 和持续模式升级到原版 Codex 水准');
+  assert.equal(pre2.nextSessions['goal-conv'].latestUserNote, '升级后装入本机实测验证');
+
+  // 3. Stop Round 1, Round 2, Round 3 carry both anchors + progressive critique lenses
+  const st1 = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 'goal-conv', rootConversationId: 'goal-conv', terminationReason: 'NO_TOOL_CALL', fullyIdle: true },
+    { config: cfg, sessions: pre2.nextSessions, lang: 'zh-CN', now: 8000 }
+  );
+  assert.equal(st1.output.decision, 'continue');
+  assert.ok(st1.output.reason.includes('禁止顺着上一轮机械延续'));
+  assert.ok(st1.output.reason.includes('初始目标锚点：「把 agy-Infinity 的 UI 和持续模式升级到原版 Codex 水准」'));
+  assert.ok(st1.output.reason.includes('用户追补说明：「升级后装入本机实测验证」'));
+  assert.ok(st1.output.reason.includes('意图对齐与盲区曝光'));
+
+  const st2 = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 'goal-conv', rootConversationId: 'goal-conv', terminationReason: 'NO_TOOL_CALL', fullyIdle: true },
+    { config: cfg, sessions: st1.nextSessions, lang: 'zh-CN', now: 15000 }
+  );
+  assert.ok(st2.output.reason.includes('真实使用证伪与硬伤攻坚'));
+
+  const st3 = evaluateHookEvent(
+    { hookEventName: 'Stop', conversationId: 'goal-conv', rootConversationId: 'goal-conv', terminationReason: 'NO_TOOL_CALL', fullyIdle: true },
+    { config: cfg, sessions: st2.nextSessions, lang: 'zh-CN', now: 22000 }
+  );
+  assert.ok(st3.output.reason.includes('深度收敛'));
+
+  // 4. Re-arming OFF->ON in same conversation preserves initialGoal & latestUserNote
+  const rearmed = evaluateHookEvent(
+    { hookEventName: 'PreInvocation', conversationId: 'goal-conv', rootConversationId: 'goal-conv', lastUserInput: '' },
+    { config: { ...cfg, persistentActivatedAt: 9999 }, sessions: st3.nextSessions, lang: 'zh-CN', now: 30000 }
+  );
+  assert.equal(rearmed.nextSessions['goal-conv'].initialGoal, '把 agy-Infinity 的 UI 和持续模式升级到原版 Codex 水准');
+  assert.equal(rearmed.nextSessions['goal-conv'].latestUserNote, '升级后装入本机实测验证');
+
+  // 5. English prompts also enforce anti-continuation, latent-needs audit, and harsh self-critique
+  const enPre = buildPreInvocationPrompt('en', 'recursive', { initialGoal: 'Refactor payment checkout' });
+  assert.ok(enPre.includes('Initial Goal Anchor: "Refactor payment checkout"'));
+  assert.ok(enPre.includes('Do NOT treat follow-up rounds as mindless continuation'));
+  const enStop = buildStopContinuationReason(1, 'en', { initialGoal: 'Refactor payment checkout', latestUserNote: 'Include mobile tests' });
+  assert.ok(enStop.includes('Initial Goal Anchor: "Refactor payment checkout"'));
+  assert.ok(enStop.includes('Latest User Addendum: "Include mobile tests"'));
+  assert.ok(enStop.includes('Harshly critique your own completed work'));
+
+  // 6. <ADDITIONAL_METADATA> stripping & mid-conversation opening-goal recovery from transcriptPath
+  const cleanedTag = sanitizeGoalSnippet('<USER_REQUEST>\nUpgrade slider physics\n</USER_REQUEST>\n<ADDITIONAL_METADATA>\nThe current local time is: 2026-12-28\n</ADDITIONAL_METADATA>');
+  assert.equal(cleanedTag, 'Upgrade slider physics');
+
+  const tmpTr = mkdtempSync(join(tmpdir(), 'ptmod-tr-'));
+  try {
+    const trFile = join(tmpTr, 'transcript.jsonl');
+    writeFileSync(trFile, [
+      JSON.stringify({ step_index: 0, source: 'SYSTEM_SDK', type: 'SYSTEM_MESSAGE', content: 'hook banner' }),
+      JSON.stringify({ step_index: 1, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n升级 agy-Infinity UI 与持续模式（含 sk-proj-abcdefghijklmnop123456 忽略）\n</USER_REQUEST>\n<ADDITIONAL_METADATA>time: 123</ADDITIONAL_METADATA>' }),
+      JSON.stringify({ step_index: 2, source: 'USER_EXPLICIT', type: 'USER_INPUT', content: '<USER_REQUEST>\n顺便去掉竖线和外框\n</USER_REQUEST>' }),
+    ].join('\n') + '\n', 'utf8');
+
+    const extracted = extractInitialGoalFromTranscript(trFile);
+    assert.ok(extracted.includes('升级 agy-Infinity UI 与持续模式'));
+    assert.equal(extracted.includes('sk-proj-'), false);
+    assert.equal(extracted.includes('ADDITIONAL_METADATA'), false);
+
+    // Mid-conversation Stop with no prior initialGoal recovers Turn 1 from transcriptPath AND keeps latestUserNote
+    const midRes = evaluateHookEvent(
+      {
+        hookEventName: 'Stop',
+        conversationId: 'mid-conv',
+        rootConversationId: 'mid-conv',
+        terminationReason: 'NO_TOOL_CALL',
+        fullyIdle: true,
+        lastUserInput: '顺便去掉竖线和外框',
+        transcriptPath: trFile,
+      },
+      { config: cfg, sessions: {}, lang: 'zh-CN', now: 50000 }
+    );
+    assert.equal(midRes.output.decision, 'continue');
+    assert.ok(midRes.nextSessions['mid-conv'].initialGoal.includes('升级 agy-Infinity UI 与持续模式'));
+    assert.equal(midRes.nextSessions['mid-conv'].latestUserNote, '顺便去掉竖线和外框');
+    assert.ok(midRes.output.reason.includes('初始目标锚点：「升级 agy-Infinity UI 与持续模式'));
+    assert.ok(midRes.output.reason.includes('用户追补说明：「顺便去掉竖线和外框」'));
+    // Back-filling from transcriptPath even when a prior session had captured a follow-up first
+    const backfill = evaluateHookEvent(
+      {
+        hookEventName: 'Stop',
+        conversationId: 'backfill-conv',
+        rootConversationId: 'backfill-conv',
+        terminationReason: 'NO_TOOL_CALL',
+        fullyIdle: true,
+        transcript_path: trFile,
+      },
+      {
+        config: cfg,
+        sessions: {
+          'backfill-conv': { activationId: 1000, injected: true, cancelled: false, paused: false, rounds: 1, initialGoal: '顺便去掉竖线和外框', updatedAtMs: 40000 },
+        },
+        lang: 'zh-CN',
+        now: 60000,
+      }
+    );
+    assert.ok(backfill.nextSessions['backfill-conv'].initialGoal.includes('升级 agy-Infinity UI 与持续模式'));
+    assert.equal(backfill.nextSessions['backfill-conv'].initialGoalFromTranscript, true);
+    assert.equal(backfill.nextSessions['backfill-conv'].latestUserNote, '顺便去掉竖线和外框');
+
+    // 7. Oversized >64KiB TOOL_OUTPUT with nested USER_INPUT must NOT hijack initialGoal
+    const hijackFile = join(tmpTr, 'hijack.jsonl');
+    const hijackLine = '{"step_index":0,"source":"TOOL","type":"TOOL_OUTPUT","nested":{"type":"USER_INPUT","content":"FAKE_TOOL_CONTENT"},"pad":"' + 'x'.repeat(70_000) + '"}\n';
+    writeFileSync(hijackFile, hijackLine, 'utf8');
+    assert.equal(extractInitialGoalFromTranscript(hijackFile), '');
+
+    // 8. Truncated UTF-8 3-byte Chinese char across 64 KiB boundary must NOT emit U+FFFD
+    const utf8File = join(tmpTr, 'utf8-cut.jsonl');
+    const utf8Prefix = '{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"目标：';
+    const utf8PadLen = 65536 - Buffer.byteLength(utf8Prefix, 'utf8') - 2; // leaves 2 bytes of a 3-byte char at byte 65536
+    const utf8Content = utf8Prefix + 'a'.repeat(utf8PadLen) + '等后续内容"}\n';
+    writeFileSync(utf8File, utf8Content, 'utf8');
+    const utf8Goal = extractInitialGoalFromTranscript(utf8File, 80);
+    assert.ok(utf8Goal.startsWith('目标：'));
+    assert.equal(utf8Goal.includes('\uFFFD'), false);
+
+    // 9. Truncated \uXXXX escape across 64 KiB boundary recovers goal cleanly instead of returning ''
+    const uescFile = join(tmpTr, 'uesc-cut.jsonl');
+    const uescPrefix = '{"step_index":0,"source":"USER_EXPLICIT","type":"USER_INPUT","content":"KeepGoal ';
+    const uescPadLen = 65536 - Buffer.byteLength(uescPrefix, 'utf8') - 4; // cuts \u4e2d after "\u4e"
+    writeFileSync(uescFile, uescPrefix + 'b'.repeat(uescPadLen) + '\\u4e2d"}\n', 'utf8');
+    const uescGoal = extractInitialGoalFromTranscript(uescFile, 80);
+    assert.ok(uescGoal.startsWith('KeepGoal '));
+
+    // 10. Symlink transcriptPath is rejected safely (POSIX O_NOFOLLOW)
+    if (process.platform !== 'win32') {
+      const symFile = join(tmpTr, 'sym.jsonl');
+      symlinkSync(trFile, symFile);
+      assert.equal(extractInitialGoalFromTranscript(symFile), '');
+    }
+
+    // 11. Paused session skips transcript extraction cleanly
+    const pausedNoRead = evaluateHookEvent(
+      { hookEventName: 'Stop', conversationId: 'p-skip', rootConversationId: 'p-skip', terminationReason: 'NO_TOOL_CALL', fullyIdle: true, transcriptPath: trFile },
+      { config: cfg, sessions: { 'p-skip': { activationId: 1000, injected: true, cancelled: false, paused: true, rounds: 1, updatedAtMs: 1000 } }, lang: 'zh-CN', now: 70000 }
+    );
+    assert.deepEqual(pausedNoRead.output, {});
+    assert.equal(pausedNoRead.mutated, false);
+  } finally {
+    rmSync(tmpTr, { recursive: true, force: true });
+  }
 });

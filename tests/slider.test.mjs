@@ -431,7 +431,7 @@ test('full Codex flow: open slider -> switch to Select model -> pick model -> au
   assert.equal(trigger.hasAttribute('data-ptmod-ces-open'), false);
 });
 
-test('Persistent Mode (∞): click ∞ button elevates to highest native effort, merges rail, marks trigger without mutating React text, and syncs bridge', () => {
+test('Persistent Mode (∞): click ∞ requires 2-step confirmation, elevates to highest native effort, merges rail, marks trigger without mutating React text, and syncs bridge', () => {
   const { doc, win, trigger, effSpan, selectedCalls, bridgeMessages } = createMockEnv();
   const ctrl = slider.createController({ doc, win });
   ctrl.start();
@@ -440,11 +440,44 @@ test('Persistent Mode (∞): click ∞ button elevates to highest native effort,
   const portal = doc.querySelector('.ptmod-ces-portal');
   const infBtn = doc.querySelector('[data-testid="ptmod-ces-persistent-btn"]');
   assert.ok(infBtn);
+  assert.ok(doc.querySelector('.ptmod-ces-barrier-slot'), 'Clean negative-space isolation slot must exist between max effort and ∞');
+  assert.equal(doc.querySelector('.ptmod-ces-barrier'), null, 'Must not draw a literal divider line between rail and ∞');
   assert.equal(portal.getAttribute('data-persistent'), '0');
 
-  // Click ∞ button -> activates Persistent Mode + selects XHigh natively
+  // First click on ∞ enters calm inline confirmation state without immediately activating Persistent Mode
+  infBtn.dispatchEvent({ type: 'click', bubbles: true });
+  assert.equal(ctrl.getState().persistentMode, false, 'Single click on ∞ must require confirmation first');
+  assert.equal(ctrl.getState().persistentConfirmPending, true);
+  assert.equal(portal.getAttribute('data-persistent-confirm'), '1');
+  assert.equal(infBtn.getAttribute('aria-pressed'), 'mixed');
+
+  // Escape cancels pending confirmation without closing popover
+  doc.body.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+  assert.equal(ctrl.getState().isOpen, true);
+  assert.equal(ctrl.getState().persistentConfirmPending, false);
+  assert.equal(portal.getAttribute('data-persistent-confirm'), '0');
+
+  // Boundary Home / ArrowLeft at index 0 also clears pending confirmation UI immediately without leaving stale prompt
+  const railEarly = doc.querySelector('.ptmod-ces-rail');
+  railEarly.dispatchEvent({ type: 'keydown', key: 'Home', bubbles: true });
+  assert.equal(ctrl.getState().activeEffort, 'low');
+  infBtn.dispatchEvent({ type: 'click', bubbles: true });
+  assert.equal(portal.getAttribute('data-persistent-confirm'), '1');
+  railEarly.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
+  assert.equal(ctrl.getState().persistentConfirmPending, false);
+  assert.equal(portal.getAttribute('data-persistent-confirm'), '0');
+  infBtn.dispatchEvent({ type: 'click', bubbles: true });
+  assert.equal(portal.getAttribute('data-persistent-confirm'), '1');
+  railEarly.dispatchEvent({ type: 'keydown', key: 'Home', bubbles: true });
+  assert.equal(ctrl.getState().persistentConfirmPending, false);
+  assert.equal(portal.getAttribute('data-persistent-confirm'), '0');
+
+  // Two clicks on ∞ confirm and activate Persistent Mode + select XHigh natively
+  infBtn.dispatchEvent({ type: 'click', bubbles: true });
+  assert.equal(ctrl.getState().persistentConfirmPending, true);
   infBtn.dispatchEvent({ type: 'click', bubbles: true });
   assert.equal(ctrl.getState().persistentMode, true);
+  assert.equal(ctrl.getState().persistentConfirmPending, false);
   assert.equal(ctrl.getState().activeEffort, 'xhigh');
   assert.equal(portal.getAttribute('data-persistent'), '1');
   assert.equal(ctrl.getState().showingPersistentWarning, true);
@@ -461,15 +494,18 @@ test('Persistent Mode (∞): click ∞ button elevates to highest native effort,
   const saveMsg = bridgeMessages.find(m => m.action === 'saveSettings' && m.payload.persistentMode === true);
   assert.ok(saveMsg, 'Bridge must persist persistentMode: true for hooks.json');
 
-  // Keyboard ArrowLeft exits Persistent back to highest native stop
+  // Keyboard ArrowLeft exits Persistent back to highest native stop immediately
   const rail = doc.querySelector('.ptmod-ces-rail');
   rail.dispatchEvent({ type: 'keydown', key: 'ArrowLeft', bubbles: true });
   assert.equal(ctrl.getState().persistentMode, false);
   assert.equal(portal.getAttribute('data-persistent'), '0');
   assert.equal(ctrl.getState().activeEffort, 'xhigh');
 
-  // Keyboard ArrowRight from highest native stop enters Persistent Mode
+  // Keyboard ArrowRight from highest native stop enters confirmation first; second press (or Enter) confirms Persistent Mode
   rail.dispatchEvent({ type: 'keydown', key: 'ArrowRight', bubbles: true });
+  assert.equal(ctrl.getState().persistentMode, false);
+  assert.equal(ctrl.getState().persistentConfirmPending, true);
+  rail.dispatchEvent({ type: 'keydown', key: 'Enter', bubbles: true });
   assert.equal(ctrl.getState().persistentMode, true);
   assert.equal(portal.getAttribute('data-persistent'), '1');
 
@@ -485,26 +521,134 @@ test('Persistent Mode (∞): click ∞ button elevates to highest native effort,
   assert.equal(effSpan.hasAttribute('data-ptmod-ces-persistent-label'), false);
 });
 
-test('Persistent Mode (∞): dragging slider thumb past right edge into ∞ zone activates Persistent Mode', () => {
+test('Persistent Mode (∞) isolation barrier: repels first & springs back on early release, snaps only past threshold, and wheel never crosses barrier', () => {
+  // 1. Pure repulsion-then-snap physics curve verification
+  const normal = slider.evaluatePersistentBarrier(2, false, { snapThresholdPx: 44 });
+  assert.equal(normal.state, 'normal');
+  assert.equal(normal.snapped, false);
+  assert.equal(normal.knobOffsetPx, 0);
+
+  // Early push past max stop -> true repulsion (negative backward knob pushback + positive ∞ button shift)
+  const earlyRepel = slider.evaluatePersistentBarrier(14, false, { snapThresholdPx: 44 });
+  assert.equal(earlyRepel.state, 'repel');
+  assert.equal(earlyRepel.snapped, false);
+  assert.ok(earlyRepel.knobOffsetPx < 0, `Expected backward repulsion pushback, got ${earlyRepel.knobOffsetPx}`);
+  assert.ok(earlyRepel.infShiftPx > 0, `Expected ∞ button outward repulsion nudge, got ${earlyRepel.infShiftPx}`);
+  assert.ok(earlyRepel.tension > 0 && earlyRepel.tension < 0.5);
+
+  // Deep push near threshold -> heavy yield creep before snap
+  const deepRepel = slider.evaluatePersistentBarrier(38, false, { snapThresholdPx: 44 });
+  assert.equal(deepRepel.state, 'repel');
+  assert.equal(deepRepel.snapped, false);
+  assert.ok(deepRepel.knobOffsetPx > 0 && deepRepel.knobOffsetPx <= 7.5);
+  assert.ok(deepRepel.tension > 0.7 && deepRepel.tension < 1);
+
+  // Breaking threshold -> magnetic snap-in + exit hysteresis
+  const snapped = slider.evaluatePersistentBarrier(46, false, { snapThresholdPx: 44 });
+  assert.equal(snapped.state, 'snapped');
+  assert.equal(snapped.snapped, true);
+  assert.equal(slider.evaluatePersistentBarrier(26, true, { snapThresholdPx: 44 }).snapped, true, 'Exit hysteresis holds against minor tremor');
+  assert.equal(slider.evaluatePersistentBarrier(8, true, { snapThresholdPx: 44 }).snapped, false, 'Pulling far left cleanly releases snap');
+
+  // 2. Interactive DOM drag test: early release in repulsion zone springs back without entering Persistent Mode
   const { doc, win, trigger, selectedCalls } = createMockEnv();
   const ctrl = slider.createController({ doc, win });
   ctrl.start();
+  try {
+    trigger.dispatchEvent({ type: 'click', bubbles: true, shiftKey: false });
+    const portal = doc.querySelector('.ptmod-ces-portal');
+    const railWrap = doc.querySelector('.ptmod-ces-rail-wrap');
+    const rail = doc.querySelector('.ptmod-ces-rail');
+    // 218px rail + 12px gap + 34px ∞ orb = 264px wrap (maxCenterX = 303, exitOvershoot = 11 -> exits at clientX < 314)
+    railWrap.rect = { left: 100, right: 364, top: 600, bottom: 626, width: 264, height: 26 };
+    rail.rect = { left: 100, right: 318, top: 600, bottom: 626, width: 218, height: 26 };
 
-  trigger.dispatchEvent({ type: 'click', bubbles: true, shiftKey: false });
-  const railWrap = doc.querySelector('.ptmod-ces-rail-wrap');
-  const rail = doc.querySelector('.ptmod-ces-rail');
-  railWrap.rect = { left: 100, right: 364, top: 600, bottom: 626, width: 264, height: 26 };
-  rail.rect = { left: 100, right: 328, top: 600, bottom: 626, width: 228, height: 26 };
+    rail.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 250, bubbles: true });
+    // Push into repulsion zone (clientX = 325 -> overshoot = 22px < 48px): repels, does NOT snap!
+    rail.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 325, bubbles: true });
+    assert.equal(portal.getAttribute('data-barrier-state'), 'repel');
+    assert.equal(portal.getAttribute('data-persistent'), '0');
+    assert.equal(ctrl.getState().barrierState.state, 'repel');
+    assert.ok(ctrl.getState().barrierState.knobOffsetPx < 0);
 
-  rail.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 1, clientX: 250, bubbles: true });
-  rail.dispatchEvent({ type: 'pointermove', pointerId: 1, clientX: 345, bubbles: true });
-  assert.equal(doc.querySelector('.ptmod-ces-portal').getAttribute('data-persistent'), '1');
+    // Release inside repulsion zone -> springs back to XHigh, does NOT arm Persistent Mode!
+    rail.dispatchEvent({ type: 'pointerup', pointerId: 1, clientX: 325, bubbles: true });
+    assert.equal(ctrl.getState().persistentMode, false, 'Releasing in repulsion zone must NOT activate Persistent Mode');
+    assert.equal(ctrl.getState().activeEffort, 'xhigh');
+    assert.equal(portal.getAttribute('data-barrier-state'), 'normal');
 
-  rail.dispatchEvent({ type: 'pointerup', pointerId: 1, clientX: 345, bubbles: true });
-  assert.equal(ctrl.getState().persistentMode, true);
-  assert.equal(selectedCalls[selectedCalls.length - 1].opt.label, 'Gemini Neon (XHigh)');
+    // Now drag past the full barrier threshold (clientX = 358 -> overshoot = 55px >= 48px): snaps & confirms on release!
+    rail.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 2, clientX: 303, bubbles: true });
+    rail.dispatchEvent({ type: 'pointermove', pointerId: 2, clientX: 358, bubbles: true });
+    assert.equal(portal.getAttribute('data-barrier-state'), 'snapped');
+    assert.equal(portal.getAttribute('data-persistent'), '1');
+    assert.equal(ctrl.getState().persistentMode, false, 'Must wait for pointer release to confirm Persistent Mode');
 
-  ctrl.dispose();
+    rail.dispatchEvent({ type: 'pointerup', pointerId: 2, clientX: 358, bubbles: true });
+    assert.equal(ctrl.getState().persistentMode, true);
+    assert.equal(selectedCalls[selectedCalls.length - 1].opt.label, 'Gemini Neon (XHigh)');
+
+    // Dragging LEFT out of Persistent Mode exits cleanly without flashing rightward repulsion,
+    // and reversing direction rightward in the SAME drag (even from overshoot=10px) re-engages repel & re-snaps!
+    rail.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 3, clientX: 356, bubbles: true });
+    rail.dispatchEvent({ type: 'pointermove', pointerId: 3, clientX: 313, bubbles: true }); // overshoot = 10px (< exitOvershoot 11px, > deadzone 4px)
+    assert.equal(portal.getAttribute('data-barrier-state'), 'normal', 'Pulling left out of Persistent must NEVER flash repel state');
+    assert.equal(portal.getAttribute('data-persistent'), '0');
+    // Reverse direction rightward past pivot (+6px) -> repel engages again, then snap!
+    rail.dispatchEvent({ type: 'pointermove', pointerId: 3, clientX: 323, bubbles: true });
+    assert.equal(portal.getAttribute('data-barrier-state'), 'repel', 'Reversing rightward after left-exit must re-engage repulsion');
+    rail.dispatchEvent({ type: 'pointermove', pointerId: 3, clientX: 360, bubbles: true });
+    assert.equal(portal.getAttribute('data-barrier-state'), 'snapped');
+    // Drag back left and release to exit cleanly
+    rail.dispatchEvent({ type: 'pointermove', pointerId: 3, clientX: 300, bubbles: true });
+    rail.dispatchEvent({ type: 'pointerup', pointerId: 3, clientX: 300, bubbles: true });
+    assert.equal(ctrl.getState().persistentMode, false);
+
+    // 3. Wheel scrolling at highest stop must NEVER cross isolation barrier into Persistent Mode
+    rail.dispatchEvent({ type: 'wheel', deltaX: 0, deltaY: -120, deltaMode: 0, bubbles: true });
+    assert.equal(ctrl.getState().persistentMode, false, 'Wheel scroll must never cross barrier into Persistent Mode');
+    assert.equal(ctrl.getState().persistentConfirmPending, false);
+
+    // 4. applyConfig reset / disable clears pending confirmation; Escape mid-drag releases capture & blocks ghost tooltip; pointer attr cleans on blur/Tab
+    const infBtn = doc.querySelector('[data-testid="ptmod-ces-persistent-btn"]');
+    infBtn.dispatchEvent({ type: 'click', bubbles: true });
+    assert.equal(ctrl.getState().persistentConfirmPending, true);
+    ctrl.applyConfig({ reset: true }, false);
+    assert.equal(ctrl.getState().persistentConfirmPending, false);
+    assert.equal(portal.getAttribute('data-persistent-confirm'), '0');
+
+    let releasedId = null;
+    rail.releasePointerCapture = id => { releasedId = id; };
+    ctrl.activatePersistentMode(false);
+    rail.dispatchEvent({ type: 'pointerdown', button: 0, pointerId: 77, clientX: 356, bubbles: true });
+    doc.body.dispatchEvent({ type: 'keydown', key: 'Escape', bubbles: true });
+    assert.equal(ctrl.getState().isOpen, false);
+    assert.equal(releasedId, 77, 'Escape during drag must release pointer capture');
+    assert.equal(trigger.hasAttribute('data-ptmod-ces-pointer'), false, 'Escape restoreFocus must clear pointer focus suppression');
+    // Post-close pointermove must NOT show a ghost tooltip
+    rail.dispatchEvent({ type: 'pointermove', pointerId: 77, clientX: 356, bubbles: true });
+    assert.equal(doc.querySelector('.ptmod-ces-tooltip').getAttribute('data-visible'), '0');
+
+    // Pointer-open -> blur clears data-ptmod-ces-pointer cleanly
+    trigger.dispatchEvent({ type: 'click', bubbles: true, shiftKey: false });
+    assert.equal(trigger.getAttribute('data-ptmod-ces-pointer'), '1');
+    trigger.dispatchEvent({ type: 'blur', bubbles: false });
+    assert.equal(trigger.hasAttribute('data-ptmod-ces-pointer'), false);
+  } finally {
+    ctrl.dispose();
+  }
+
+  // 5. Calling activatePersistentMode() BEFORE popover was ever opened still hydrates catalog & elevates to XHigh
+  const envFresh = createMockEnv();
+  const ctrlFresh = slider.createController({ doc: envFresh.doc, win: envFresh.win });
+  ctrlFresh.start();
+  try {
+    ctrlFresh.activatePersistentMode(false);
+    assert.equal(ctrlFresh.getState().persistentMode, true);
+    assert.equal(envFresh.selectedCalls[envFresh.selectedCalls.length - 1].opt.label, 'Gemini Neon (XHigh)');
+  } finally {
+    ctrlFresh.dispose();
+  }
 });
 
 test('disabled effort stop cannot be committed via pointer drag or keyboard', () => {
@@ -522,8 +666,10 @@ test('disabled effort stop cannot be committed via pointer drag or keyboard', ()
   assert.equal(ctrl.getState().activeEffort, 'high');
   assert.ok(!selectedCalls.some(c => c.opt?.label?.includes('XHigh')));
 
-  // Activating Persistent Mode when XHigh is disabled picks High (highest enabled native stop)
+  // Activating Persistent Mode when XHigh is disabled picks High (highest enabled native stop) after 2-step confirmation
   const infBtn = doc.querySelector('[data-testid="ptmod-ces-persistent-btn"]');
+  infBtn.dispatchEvent({ type: 'click', bubbles: true });
+  assert.equal(ctrl.getState().persistentMode, false);
   infBtn.dispatchEvent({ type: 'click', bubbles: true });
   assert.equal(ctrl.getState().persistentMode, true);
   assert.equal(ctrl.getState().activeEffort, 'high');
@@ -942,7 +1088,7 @@ test('Wave 2 a11y & focus retention: in-place prefs patching keeps focus, expose
     const segs = doc.querySelectorAll('.ptmod-ces-seg');
     assert.equal(segs.length, 4);
     assert.ok(segs.every(s => s.getAttribute('role') === 'group' && s.getAttribute('aria-label')));
-    assert.equal(doc.querySelector('.ptmod-ces-version-cap').textContent, 'v1.3.0');
+    assert.equal(doc.querySelector('.ptmod-ces-version-cap').textContent, 'v1.4.0');
     assert.ok(doc.getElementById('ptmod-ces-styles').textContent.includes('.ptmod-ces-filter-wrap{padding:0 10px 7px;margin-bottom:2px;border-bottom:1px solid'));
 
     // Clicking a switch retains exact DOM identity & keyboard focus and updates aria-checked

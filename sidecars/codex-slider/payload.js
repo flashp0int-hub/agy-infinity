@@ -1,19 +1,21 @@
 /**
- * agy-powertools-mods-codex-effort-slider — Renderer UI Engine (v1.3.0)
+ * agy-powertools-mods-codex-effort-slider — Renderer UI Engine (v1.4.0)
  *
  * Non-intrusive, pure DOM API (zero innerHTML / outerHTML / eval / network)
  * 1:1 Codex-style model selector, luminous reasoning-effort slider, and
- * Dec 2026 Persistent Mode (∞) cosmic-nebula merge control for Antigravity Desktop.
+ * Persistent Mode (∞) isolation-barrier (repulsion-then-snap + confirmation)
+ * cosmic-nebula control for Antigravity Desktop.
  *
  * Architecture & Safety Highlights:
  *  - Zero-specificity `:where()` button reset; calibrated Light & Dark contrast.
- *  - Exact 2026 Codex geometry (296px width, 116px slider card, 21px radius, 26px rail,
- *    30px 2px-crowning knob, 28px adjacent ∞ circle button that merges seamlessly into a
- *    full-width deep cosmic nebula rail with an ∞-emblazoned white knob when armed).
+ *  - Exact Codex geometry (296px width, 116px slider card, 21px radius, 26px recessed rail,
+ *    30px 2px-crowning knob with subtle sheen, 12px clean negative-space isolation gap, and
+ *    34px sculptural ∞ orb with SVG charge arc that resists first via magnetic repulsion before
+ *    snapping into a full-width deep cosmic nebula rail on confirmed entry).
  *  - Persistent Mode (∞) selects the active model's highest enabled native Antigravity
  *    reasoning effort and persists `persistentMode: true` to local plugin settings so
- *    Antigravity's official `hooks.json` (`PreInvocation` + `Stop`) enforces continuous
- *    recursive self-review until 5h quota exhaustion or explicit user stop.
+ *    Antigravity's official `hooks.json` (`PreInvocation` + `Stop`) enforces goal-re-auditing
+ *    harsh self-critique rounds until quota exhaustion, cap, or explicit user stop.
  *  - Antigravity 2.42/2.43 safety: Orchestrator & context-window (`· 1M`) native deferral,
  *    split-pane Fiber isolation, coalesced DOM fallback with guaranteed cloak cleanup,
  *    zero React text-node mutation, throttled MutationObserver, complete clean `dispose()`.
@@ -29,16 +31,21 @@
   var SETTINGS_EVENT = 'ptmod:codex-effort-slider:settings';
   var BUNDLE_VERSION = (root && root[CONFIG_KEY] && typeof root[CONFIG_KEY].bundleVersion === 'string')
     ? root[CONFIG_KEY].bundleVersion
-    : '1.3.0';
+    : '1.4.0';
 
-  /* ── Exact 2026 Official Codex Geometry & Motion Constants ─────────────── */
+  /* ── Exact Official Codex Geometry & Repulsion-Barrier Physics Constants ── */
   var POPOVER_WIDTH = 296;
   var EFFORT_PANE_HEIGHT = 116;
   var RAIL_HEIGHT = 26;
   var KNOB_SIZE = 30;
   var KNOB_RADIUS = KNOB_SIZE / 2;
-  var INFINITY_BTN_SIZE = 28;
-  var RAIL_GAP = 8;
+  var INFINITY_BTN_SIZE = 34;
+  var BARRIER_SLOT_WIDTH = 12;
+  var BARRIER_DEADZONE_PX = 4;
+  var BARRIER_SNAP_DEFAULT_PX = 38;
+  var BARRIER_EXIT_HYSTERESIS_PX = 20;
+  var CONFIRM_TIMEOUT_MS = 6500;
+  var RING_CIRCUMFERENCE = 97.39;
   var GOLDEN_RATIO = 0.6180339887498949;
   var DETENT_THIRD = 1 / 3;
   var MAX_FRAME_DT = 0.05;
@@ -51,7 +58,9 @@
 
   var EFFORT_ORDER = ['off', 'none', 'minimal', 'low', 'medium', 'high', 'xhigh', 'extra', 'max', 'ultra'];
   var EFFORT_LABEL_RE = /^(.*?)\s*\((off|none|minimal|low|medium|high|xhigh|extra(?:\s+high)?|max|ultra)(?:\s+thinking)?\)\s*$/i;
-  var INFINITY_SVG_PATH = 'M18.178 8c5.096 0 5.096 8 0 8-5.095 0-7.133-8-12.739-8-4.585 0-4.585 8 0 8 5.606 0 7.644-8 12.74-8z';
+  /* Mathematically symmetric, C1-smooth lemniscate ribbon (viewBox 0 0 28 16) */
+  var INFINITY_SVG_VIEWBOX = '0 0 28 16';
+  var INFINITY_SVG_PATH = 'M14 8C11.4 4.1 8.8 2.4 6.2 2.4 3.3 2.4 1.6 4.7 1.6 8c0 3.3 1.7 5.6 4.6 5.6 2.6 0 5.2-1.7 7.8-5.6 2.6-3.9 5.2-5.6 7.8-5.6 2.9 0 4.6 2.3 4.6 5.6 0 3.3-1.7 5.6-4.6 5.6-2.6 0-5.2-1.7-7.8-5.6Z';
 
   var MOTION_PRESETS = {
     full: { K: 22, A: 145, k: 42, amax: 260, vmax: 6.5, epsX: 0.0014, epsV: 0.018 },
@@ -78,12 +87,21 @@
       filterPlaceholder: '筛选模型…',
       noMatchingModels: '无匹配模型',
       persistentTitle: '持续',
-      persistentTooltip: '持续模式',
+      persistentTooltip: '持续模式（点击确认进入）',
+      persistentConfirmTooltip: '再次点击确认进入持续模式',
+      persistentExitTooltip: '点击或向左拖回以退出持续模式',
+      persistentConfirmTitle: '进入持续模式？',
+      persistentConfirmClickSub: '再点 ∞ 或拉过屏障确认',
+      persistentConfirmKeySub: '再按 → 或 Enter 确认进入',
+      persistentRepelSub: '继续右拉以突破隔离屏障',
+      persistentReleaseSub: '松手确认进入持续模式',
       persistentBadge: '∞ 持续',
-      persistentAria: '持续模式（最高档位循环自审直至 5h 额度耗尽）',
-      persistentValueText: '持续模式（锁定最高原生档位并循环自审）',
-      persistentValueTextWithEffort: '持续模式（已锁定 {effort} 并循环自审）',
+      persistentAria: '持续模式（隔离屏障保护，确认后锁定最高档位并持续自审）',
+      persistentConfirmAria: '再次点击确认进入持续模式',
+      persistentValueText: '持续模式（锁定最高原生档位并持续重审目标）',
+      persistentValueTextWithEffort: '持续模式（已锁定 {effort} 并持续重审目标）',
       persistentFixedToggle: '持续模式',
+      persistentFixedConfirm: '确认开启 ∞',
       preferences: '滑块设置',
       viewUsage: '查看额度',
       nativeMenu: '原生菜单',
@@ -139,12 +157,21 @@
       filterPlaceholder: 'Filter models…',
       noMatchingModels: 'No matching models',
       persistentTitle: 'Persistent',
-      persistentTooltip: 'Persistent',
+      persistentTooltip: 'Persistent mode (click to confirm)',
+      persistentConfirmTooltip: 'Click again to enter Persistent mode',
+      persistentExitTooltip: 'Click or drag left to exit Persistent',
+      persistentConfirmTitle: 'Enter Persistent?',
+      persistentConfirmClickSub: 'Click ∞ again to confirm',
+      persistentConfirmKeySub: 'Press → or Enter to confirm',
+      persistentRepelSub: 'Pull further past barrier',
+      persistentReleaseSub: 'Release to confirm Persistent',
       persistentBadge: '∞ Persistent',
-      persistentAria: 'Persistent mode (max native effort + recursive self-review until 5h quota)',
-      persistentValueText: 'Persistent mode (locked to highest native effort with recursive self-review)',
-      persistentValueTextWithEffort: 'Persistent mode (locked to {effort} with recursive self-review)',
+      persistentAria: 'Persistent mode (isolated barrier; confirm to lock max effort and continuously re-audit goal)',
+      persistentConfirmAria: 'Click again to confirm Persistent mode',
+      persistentValueText: 'Persistent mode (locked to highest native effort with goal re-audit)',
+      persistentValueTextWithEffort: 'Persistent mode (locked to {effort} with goal re-audit)',
       persistentFixedToggle: 'Persistent',
+      persistentFixedConfirm: 'Confirm ∞',
       preferences: 'Slider preferences',
       viewUsage: 'View Usage',
       nativeMenu: 'Native menu',
@@ -278,13 +305,66 @@
     return Math.abs(m.target - m.x) < p.epsX && Math.abs(m.v) < p.epsV;
   }
 
+  /**
+   * Two-stage Codex Persistent Mode isolation barrier physics ("先斥力、再吸附"):
+   *  - overshoot <= deadzone: normal rail behavior
+   *  - deadzone < overshoot < snapThreshold: repulsive zone where the thumb first
+   *    pushes slightly BACKWARD against the user's pull while the ∞ button retreats
+   *    and charges its violet ring, then yields slowly under rubber tension before
+   *    magnetic break-through. Releasing in this zone springs back cleanly.
+   *  - overshoot >= snapThreshold: repulsion flips to magnetic snap-in with hysteresis.
+   */
+  function evaluatePersistentBarrier(overshootPx, wasSnapped, opts) {
+    var snapThreshold = (opts && typeof opts.snapThresholdPx === 'number' && opts.snapThresholdPx > 12)
+      ? opts.snapThresholdPx
+      : BARRIER_SNAP_DEFAULT_PX;
+    var exitOvershoot = (opts && typeof opts.exitOvershootPx === 'number')
+      ? opts.exitOvershootPx
+      : Math.max(8, snapThreshold * 0.42);
+    var ov = Number(overshootPx) || 0;
+
+    if (wasSnapped) {
+      if (ov >= exitOvershoot) {
+        return { state: 'snapped', tension: 1, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: true };
+      }
+      // Pulling left out of snapped state exits cleanly to normal without flashing rightward repulsion
+      return { state: 'normal', tension: 0, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: false };
+    }
+
+    if (ov <= BARRIER_DEADZONE_PX) {
+      return { state: 'normal', tension: 0, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: false };
+    }
+
+    if (ov >= snapThreshold) {
+      return { state: 'snapped', tension: 1, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: true };
+    }
+
+    var u = clamp01((ov - BARRIER_DEADZONE_PX) / Math.max(8, snapThreshold - BARRIER_DEADZONE_PX));
+    var knobOffsetPx;
+    if (u <= 0.55) {
+      knobOffsetPx = -2.8 * Math.sin((u / 0.55) * Math.PI);
+    } else {
+      var w = (u - 0.55) / 0.45;
+      knobOffsetPx = Math.pow(w, 1.7) * 7.5;
+    }
+    var infShiftPx = 3.2 * Math.sin(u * Math.PI);
+    return {
+      state: 'repel',
+      tension: Math.round(u * 1000) / 1000,
+      knobOffsetPx: Math.round(knobOffsetPx * 100) / 100,
+      infShiftPx: Math.round(infShiftPx * 100) / 100,
+      squish: Math.round(u * 1000) / 1000,
+      snapped: false,
+    };
+  }
+
   function starHash01(index, salt) {
     var v = ((index + 1) * salt * 2654435761) % 4294967296;
     return ((v >>> 8) % 1000) / 1000;
   }
 
   /**
-   * 34 golden-ratio distributed stars with organic vertical spread:
+   * 34 stratified pinpoint stars (zero accidental clumping) with organic vertical spread:
    *  - indices 0..17: airy pinpoint radial-bokeh stars for Extra aurora & Persistent
    *  - indices 18..33: fine cosmic micro-dust layer revealed when Persistent Mode is active
    */
@@ -293,20 +373,23 @@
     var out = [];
     for (var i = 0; i < count; i += 1) {
       var isDust = i >= 18;
-      var xFrac = ((i + 0.42) * GOLDEN_RATIO) % 1;
-      var yFrac = 0.15 + starHash01(i, 29) * 0.70;
-      var isHero = !isDust && (i % 5 === 0);
+      var groupIdx = isDust ? (i - 18) : i;
+      var groupLen = isDust ? 16 : 18;
+      var xFrac = ((groupIdx + 0.18 + starHash01(i, 17) * 0.64) / groupLen + (isDust ? 0.03 : 0)) % 1;
+      var yBand = (groupIdx % 3) / 3;
+      var yFrac = 0.16 + (yBand + starHash01(i, 29) * 0.30) * 0.66;
+      var isHero = !isDust && (i % 6 === 1);
       var baseR = isDust
-        ? (0.45 + starHash01(i, 37) * 0.40)
+        ? (0.45 + starHash01(i, 37) * 0.36)
         : (isHero
-            ? (1.45 + starHash01(i, 19) * 0.30)
-            : (0.85 + starHash01(i, 37) * 0.60));
+            ? (1.20 + starHash01(i, 19) * 0.25)
+            : (0.70 + starHash01(i, 37) * 0.44));
       out.push({
         xFrac: xFrac,
-        yFrac: yFrac,
+        yFrac: Math.min(0.86, Math.max(0.14, yFrac)),
         phase: starHash01(i, 53) * Math.PI * 2,
-        twinkleFreq: 1.15 + starHash01(i, 71) * 1.45,
-        driftSpeed: isDust ? (5 + starHash01(i, 97) * 9) : (9 + starHash01(i, 97) * 13),
+        twinkleFreq: 0.95 + starHash01(i, 71) * 1.25,
+        driftSpeed: isDust ? (4.5 + starHash01(i, 97) * 5.5) : (6.5 + starHash01(i, 97) * 7.5),
         baseR: baseR,
         isHero: isHero,
         isDust: isDust,
@@ -314,6 +397,15 @@
     }
     return out;
   })();
+
+  /* Soft organic nebula clouds drifting slowly inside activated Persistent rail */
+  var NEBULA_CLOUDS = [
+    { x0: 0.14, y0: 0.44, rx: 0.28, ry: 1.15, speed: 0.044, sway: 0.36, phase: 0.4, color: [152, 88, 255], alpha: 0.42 },
+    { x0: 0.48, y0: 0.62, rx: 0.32, ry: 1.20, speed: -0.036, sway: 0.44, phase: 2.1, color: [212, 132, 255], alpha: 0.36 },
+    { x0: 0.78, y0: 0.34, rx: 0.26, ry: 1.08, speed: 0.030, sway: 0.50, phase: 4.0, color: [120, 152, 255], alpha: 0.34 },
+    { x0: 0.32, y0: 0.26, rx: 0.24, ry: 1.00, speed: -0.024, sway: 0.32, phase: 5.3, color: [236, 178, 255], alpha: 0.28 },
+    { x0: 0.64, y0: 0.50, rx: 0.22, ry: 0.96, speed: 0.052, sway: 0.42, phase: 1.3, color: [176, 108, 255], alpha: 0.34 },
+  ];
 
   function normalizeEffortId(raw) {
     if (typeof raw !== 'string') return '';
@@ -453,16 +545,17 @@
   var CSS = [
     /* Non-destructive trigger enhancement (zero React text-node mutation) */
     '[data-testid="model-selector-trigger"][data-ptmod-ces-open="1"]{position:relative!important;background:var(--secondary,rgba(15,23,42,.06))!important;border-radius:9999px!important}',
+    '[data-testid="model-selector-trigger"][data-ptmod-ces-pointer="1"]:focus,[data-testid="model-selector-trigger"][data-ptmod-ces-pointer="1"]:focus-visible{outline:none!important;box-shadow:none!important}',
     '.dark [data-testid="model-selector-trigger"][data-ptmod-ces-open="1"],[data-theme="dark"] [data-testid="model-selector-trigger"][data-ptmod-ces-open="1"],body[data-agy-theme="dark"] [data-testid="model-selector-trigger"][data-ptmod-ces-open="1"]{background:var(--secondary,rgba(255,255,255,.10))!important}',
     '[data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]>*{opacity:0!important;transition:opacity .12s ease}',
     '[data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after{content:attr(data-ptmod-ces-open-label) ' + CHEVRON_SVG_LIGHT + ';position:absolute;inset:0;max-width:100%;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:4px;font-size:12.5px;font-weight:500;color:var(--muted-foreground,#5b6270);pointer-events:none;white-space:nowrap;overflow:hidden}',
     '.dark [data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after,[data-theme="dark"] [data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after,body[data-agy-theme="dark"] [data-testid="model-selector-trigger"][data-ptmod-ces-selecting="1"]::after{content:attr(data-ptmod-ces-open-label) ' + CHEVRON_SVG_DARK + ';color:var(--muted-foreground,#a1a1aa)}',
     '[data-ptmod-ces-effort-badge="top"]{color:#6f4ce6!important;opacity:1!important;font-weight:500}',
     '.dark [data-ptmod-ces-effort-badge="top"],[data-theme="dark"] [data-ptmod-ces-effort-badge="top"],body[data-agy-theme="dark"] [data-ptmod-ces-effort-badge="top"]{color:#ae7eff!important;opacity:1!important}',
-    /* Non-destructive Persistent badge on closed composer pill (inline baseline preserves React TextNode untouched) */
+    /* Non-destructive Persistent badge on closed composer pill — pure frameless luminous Codex violet typography */
     '[data-ptmod-ces-effort-badge="persistent"]{font-size:0!important;line-height:inherit!important;opacity:1!important;display:inline!important;vertical-align:baseline!important}',
-    '[data-ptmod-ces-effort-badge="persistent"]::after{content:attr(data-ptmod-ces-persistent-label);font-size:var(--ptmod-ces-trigger-fs,13px);line-height:inherit;font-weight:500;vertical-align:baseline;color:#6d3fd8;letter-spacing:-0.01em;white-space:nowrap}',
-    '.dark [data-ptmod-ces-effort-badge="persistent"]::after,[data-theme="dark"] [data-ptmod-ces-effort-badge="persistent"]::after,body[data-agy-theme="dark"] [data-ptmod-ces-effort-badge="persistent"]::after{color:#b68eff}',
+    '[data-ptmod-ces-effort-badge="persistent"]::after{content:attr(data-ptmod-ces-persistent-label);font-size:var(--ptmod-ces-trigger-fs,13px);line-height:inherit;font-weight:500;vertical-align:baseline;color:#7240e4;text-shadow:0 0 12px rgba(124,77,255,.26);letter-spacing:-0.01em;white-space:nowrap}',
+    '.dark [data-ptmod-ces-effort-badge="persistent"]::after,[data-theme="dark"] [data-ptmod-ces-effort-badge="persistent"]::after,body[data-agy-theme="dark"] [data-ptmod-ces-effort-badge="persistent"]::after{color:#c6a2ff;text-shadow:0 0 14px rgba(176,130,255,.38)}',
     'html[data-ptmod-ces-cloaked="1"] [data-testid="model-selector-panel"],html[data-ptmod-ces-cloaked="1"] [role="menu"]:has([data-testid="model-selector-panel"]),html[data-ptmod-ces-cloaked="1"] [role="menu"][data-ptmod-ces-native-cloak="1"]{opacity:0!important;pointer-events:none!important;visibility:hidden!important}',
 
     /* Outer fixed portal shell — overflow:visible so card box-shadow is never clipped */
@@ -473,16 +566,18 @@
     '.ptmod-ces-portal *,.ptmod-ces-portal *::before,.ptmod-ces-portal *::after{box-sizing:border-box}',
     ':where(.ptmod-ces-portal button){font:inherit;border:0;margin:0;padding:0;background:transparent;color:inherit;cursor:pointer;outline:none}',
     ':where(.ptmod-ces-portal button:disabled){cursor:default;opacity:.38}',
-    '.ptmod-ces-portal button:focus-visible,.ptmod-ces-filter-input:focus-visible,.ptmod-ces-warn-dot:focus-visible,.ptmod-ces-badge:focus-visible{outline:2px solid rgba(15,23,42,.34);outline-offset:2px}',
-    '.ptmod-ces-portal[data-theme="dark"] button:focus-visible,.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-filter-input:focus-visible,.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-warn-dot:focus-visible,.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-badge:focus-visible{outline-color:rgba(255,255,255,.42)}',
+    '.ptmod-ces-portal[data-input-mod="keyboard"] button:focus-visible,.ptmod-ces-portal[data-input-mod="keyboard"] .ptmod-ces-filter-input:focus-visible,.ptmod-ces-portal[data-input-mod="keyboard"] .ptmod-ces-warn-dot:focus-visible,.ptmod-ces-portal[data-input-mod="keyboard"] .ptmod-ces-badge:focus-visible{outline:2px solid rgba(15,23,42,.26);outline-offset:2px}',
+    '.ptmod-ces-portal[data-theme="dark"][data-input-mod="keyboard"] button:focus-visible,.ptmod-ces-portal[data-theme="dark"][data-input-mod="keyboard"] .ptmod-ces-filter-input:focus-visible,.ptmod-ces-portal[data-theme="dark"][data-input-mod="keyboard"] .ptmod-ces-warn-dot:focus-visible,.ptmod-ces-portal[data-theme="dark"][data-input-mod="keyboard"] .ptmod-ces-badge:focus-visible{outline-color:rgba(255,255,255,.32)}',
     '.ptmod-ces-portal .ptmod-ces-model-row:focus-visible,.ptmod-ces-portal .ptmod-ces-toggle-row:focus-visible,.ptmod-ces-portal .ptmod-ces-seg-btn:focus-visible,.ptmod-ces-portal .ptmod-ces-filter-input:focus-visible{outline-offset:-2px}',
-    '.ptmod-ces-rail:focus-visible{outline:2px solid rgba(29,105,221,.55);outline-offset:2px}',
-    '.ptmod-ces-portal[data-top-tier="1"] .ptmod-ces-rail:focus-visible,.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-rail:focus-visible{outline-color:rgba(147,102,255,.65)}',
+    '.ptmod-ces-rail:focus,.ptmod-ces-rail:focus-visible,.ptmod-ces-inf-btn:focus,.ptmod-ces-inf-btn:focus-visible{outline:none}',
+    '.ptmod-ces-portal[data-input-mod="keyboard"] .ptmod-ces-rail:focus-visible{box-shadow:0 0 0 2px rgba(29,105,221,.28)}',
+    '.ptmod-ces-portal[data-input-mod="keyboard"][data-top-tier="1"] .ptmod-ces-rail:focus-visible,.ptmod-ces-portal[data-input-mod="keyboard"][data-persistent="1"] .ptmod-ces-rail:focus-visible{box-shadow:0 0 0 2px rgba(147,102,255,.34),0 0 18px rgba(139,92,246,.30)}',
+    '.ptmod-ces-portal[data-input-mod="keyboard"] .ptmod-ces-inf-btn:focus-visible{box-shadow:0 0 0 2px rgba(124,77,255,.36)}',
 
     /* Card surface (21px concentric corners, warm charcoal Dark & crisp neutral Light) */
-    '.ptmod-ces-card{position:relative;width:100%;height:var(--ptmod-ces-h,' + EFFORT_PANE_HEIGHT + 'px);max-height:min(472px,calc(100vh - 32px));border-radius:21px;background:rgba(255,255,255,.97);color:#111827;border:1px solid rgba(0,0,0,.08);box-shadow:0 10px 30px -4px rgba(0,0,0,.10),0 2px 8px -2px rgba(0,0,0,.05);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%);overflow:hidden;transition:height .20s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease}',
+    '.ptmod-ces-card{position:relative;width:100%;height:var(--ptmod-ces-h,' + EFFORT_PANE_HEIGHT + 'px);max-height:min(472px,calc(100vh - 32px));border-radius:21px;background:rgba(255,255,255,.97);color:#111827;border:1px solid rgba(15,23,42,.085);box-shadow:0 10px 30px -4px rgba(0,0,0,.10),0 2px 8px -2px rgba(0,0,0,.05),inset 0 1px 0 rgba(255,255,255,.75);backdrop-filter:blur(24px) saturate(140%);-webkit-backdrop-filter:blur(24px) saturate(140%);overflow:hidden;transition:height .20s cubic-bezier(.2,.8,.2,1),box-shadow .22s ease}',
     '.ptmod-ces-portal[data-theme="dark"]{color-scheme:dark}',
-    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-card{background:rgba(38,38,41,.97);color:#f4f4f5;border:1px solid rgba(255,255,255,.12);box-shadow:0 16px 40px -4px rgba(0,0,0,.58),0 4px 14px -2px rgba(0,0,0,.36)}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-card{background:rgba(38,38,41,.97);color:#f4f4f5;border:1px solid rgba(255,255,255,.11);box-shadow:0 16px 40px -4px rgba(0,0,0,.58),0 4px 14px -2px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.07)}',
 
     /* Panes inside morphing card */
     '.ptmod-ces-pane{position:absolute;inset:0;opacity:1;transform:translateY(0);transition:opacity .15s ease,transform .18s cubic-bezier(.2,.8,.2,1),visibility 0s}',
@@ -507,20 +602,23 @@
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-effort-title{color:#3b95ff}',
     '.ptmod-ces-portal[data-top-tier="1"] .ptmod-ces-effort-title{color:#6f4ce6}',
     '.ptmod-ces-portal[data-theme="dark"][data-top-tier="1"] .ptmod-ces-effort-title{color:#a37dff}',
-    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-effort-title{color:#6d3fd8}',
-    '.ptmod-ces-portal[data-theme="dark"][data-persistent="1"] .ptmod-ces-effort-title{color:#b891ff}',
-    '.ptmod-ces-portal[data-locked="1"]:not([data-persistent="1"]) .ptmod-ces-effort-title{color:#374151}',
-    '.ptmod-ces-portal[data-theme="dark"][data-locked="1"]:not([data-persistent="1"]) .ptmod-ces-effort-title{color:#d4d4d8}',
-    '.ptmod-ces-effort-chevron{width:11.5px;height:11.5px;fill:none;stroke:#71717a;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;margin-top:0.5px}',
+    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-effort-title,.ptmod-ces-portal[data-persistent-confirm="1"] .ptmod-ces-effort-title{color:#6d3fd8}',
+    '.ptmod-ces-portal[data-theme="dark"][data-persistent="1"] .ptmod-ces-effort-title,.ptmod-ces-portal[data-theme="dark"][data-persistent-confirm="1"] .ptmod-ces-effort-title{color:#c09dff}',
+    '.ptmod-ces-portal[data-locked="1"]:not([data-persistent="1"]):not([data-persistent-confirm="1"]) .ptmod-ces-effort-title{color:#374151}',
+    '.ptmod-ces-portal[data-theme="dark"][data-locked="1"]:not([data-persistent="1"]):not([data-persistent-confirm="1"]) .ptmod-ces-effort-title{color:#d4d4d8}',
+    '.ptmod-ces-effort-chevron{width:11.5px;height:11.5px;fill:none;stroke:#71717a;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;margin-top:0.5px;transition:transform .14s ease}',
+    '.ptmod-ces-header-btn:hover .ptmod-ces-effort-chevron{transform:translateX(1.5px)}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-effort-chevron{stroke:#8f8f99}',
     '.ptmod-ces-model-sub-wrap{display:inline-flex;align-items:center;justify-content:center;gap:2px;max-width:100%}',
     '.ptmod-ces-model-sub{display:block;min-width:0;font-size:12.5px;font-weight:400;line-height:17px;color:#5b6270;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;transition:opacity .18s ease,color .18s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-model-sub{color:#a1a1aa}',
-    /* Persistent subline warning style (crisp solid neutral text, chevron hidden, clears 30px tool buttons, zero ellipsis) */
-    '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-header-btn{max-width:calc(100% - 88px);padding:4px 6px}',
-    '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-effort-chevron{display:none}',
-    '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-model-sub{font-size:12px;font-weight:500;color:#52525b}',
-    '.ptmod-ces-portal[data-theme="dark"][data-persistent-warning="1"] .ptmod-ces-model-sub{color:#b4b4bc}',
+    /* Persistent subline guide / warning / repulsion / confirm style (crisp text, chevron hidden, clears 30px tool buttons) */
+    '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-header-btn,.ptmod-ces-portal[data-persistent-guide="1"] .ptmod-ces-header-btn{max-width:calc(100% - 88px);padding:4px 6px}',
+    '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-effort-chevron,.ptmod-ces-portal[data-persistent-guide="1"] .ptmod-ces-effort-chevron{display:none}',
+    '.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-model-sub,.ptmod-ces-portal[data-persistent-guide="1"] .ptmod-ces-model-sub{font-size:11.5px;font-weight:500;color:#52525b}',
+    '.ptmod-ces-portal[data-theme="dark"][data-persistent-warning="1"] .ptmod-ces-model-sub,.ptmod-ces-portal[data-theme="dark"][data-persistent-guide="1"] .ptmod-ces-model-sub{color:#c4c4cc}',
+    '.ptmod-ces-portal[data-barrier-state="repel"] .ptmod-ces-model-sub,.ptmod-ces-portal[data-persistent-confirm="1"] .ptmod-ces-model-sub{color:#6d3fd8}',
+    '.ptmod-ces-portal[data-theme="dark"][data-barrier-state="repel"] .ptmod-ces-model-sub,.ptmod-ces-portal[data-theme="dark"][data-persistent-confirm="1"] .ptmod-ces-model-sub{color:#cbb2ff}',
 
     /* Full header quota warning cross-fade (flex-centered in header band) */
     '.ptmod-ces-warning{position:absolute;left:18px;right:18px;top:10px;height:48px;display:flex;align-items:center;justify-content:center;text-align:center;font-size:13.5px;font-weight:500;line-height:19px;opacity:0;pointer-events:none;transition:opacity .20s ease}',
@@ -531,38 +629,57 @@
     '.ptmod-ces-portal[data-warning="1"] .ptmod-ces-warning-text{animation:ptmod-ces-warn-sweep 1.15s ease-out .12s 1 both}',
     '@keyframes ptmod-ces-warn-sweep{from{background-position:100% 0}to{background-position:0% 0}}',
 
-    /* ── Signature Rail Row (Slider Rail + Adjacent ∞ Circle Button that Merge on Persistent) ── */
-    '.ptmod-ces-rail-wrap{position:absolute;left:16px;right:16px;top:74px;height:' + RAIL_HEIGHT + 'px;display:flex;align-items:center;gap:' + RAIL_GAP + 'px}',
-    '.ptmod-ces-rail{position:relative;flex:1;min-width:0;height:' + RAIL_HEIGHT + 'px;border-radius:9999px;background:#eceef1;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;transition:box-shadow .26s ease}',
-    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-rail{background:#3b3b3f;box-shadow:inset 0 0 0 1px rgba(255,255,255,.06)}',
+    /* ── Signature Rail Row (Effort Rail + Pure Negative-Space Isolation + Generous 34px ∞ Orb) ── */
+    '.ptmod-ces-rail-wrap{position:absolute;left:16px;right:16px;top:74px;height:' + RAIL_HEIGHT + 'px;display:flex;align-items:center;gap:0}',
+    '.ptmod-ces-rail{position:relative;flex:1;min-width:0;height:' + RAIL_HEIGHT + 'px;border-radius:9999px;background:#eceef1;box-shadow:inset 0 1px 2px rgba(15,23,42,.08);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;transition:box-shadow .32s ease}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-rail{background:#3a3a3f;box-shadow:inset 0 1px 2.5px rgba(0,0,0,.38),inset 0 0 0 1px rgba(255,255,255,.06)}',
     '.ptmod-ces-rail[data-dragging="1"]{cursor:grabbing}',
-    '.ptmod-ces-portal[data-top-tier="1"] .ptmod-ces-rail{box-shadow:0 2px 10px rgba(124,92,246,.16)}',
-    '.ptmod-ces-portal[data-theme="dark"][data-top-tier="1"] .ptmod-ces-rail{box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 0 14px rgba(147,102,255,.24)}',
-    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-rail{box-shadow:0 2px 12px rgba(110,63,210,.26)}',
-    '.ptmod-ces-portal[data-theme="dark"][data-persistent="1"] .ptmod-ces-rail{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08),0 0 18px rgba(154,108,255,.36)}',
+    '.ptmod-ces-portal[data-top-tier="1"] .ptmod-ces-rail{box-shadow:inset 0 1px 2px rgba(15,23,42,.05),0 2px 12px rgba(124,92,246,.20)}',
+    '.ptmod-ces-portal[data-theme="dark"][data-top-tier="1"] .ptmod-ces-rail{box-shadow:inset 0 0 0 1px rgba(255,255,255,.06),0 0 16px rgba(147,102,255,.28)}',
+    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-rail{box-shadow:0 3px 18px rgba(108,58,224,.34),0 0 28px rgba(152,98,255,.20);animation:ptmod-ces-nebula-breathe 5.2s ease-in-out infinite}',
+    '.ptmod-ces-portal[data-theme="dark"][data-persistent="1"] .ptmod-ces-rail{box-shadow:inset 0 0 0 1px rgba(210,180,255,.14),0 4px 22px rgba(132,76,255,.46),0 0 34px rgba(168,116,255,.26);animation:ptmod-ces-nebula-breathe-dark 5.2s ease-in-out infinite}',
+    '@keyframes ptmod-ces-nebula-breathe{0%,100%{box-shadow:0 3px 16px rgba(108,58,224,.28),0 0 24px rgba(152,98,255,.16)}50%{box-shadow:0 4px 22px rgba(126,68,248,.42),0 0 34px rgba(178,124,255,.28)}}',
+    '@keyframes ptmod-ces-nebula-breathe-dark{0%,100%{box-shadow:inset 0 0 0 1px rgba(210,180,255,.12),0 3px 20px rgba(132,76,255,.38),0 0 28px rgba(168,116,255,.22)}50%{box-shadow:inset 0 0 0 1px rgba(226,204,255,.22),0 5px 26px rgba(156,96,255,.54),0 0 40px rgba(192,140,255,.34)}}',
 
-    /* Adjacent circular ∞ Persistent button (collapses cleanly to 0px into rail when Persistent is active) */
-    '.ptmod-ces-inf-btn{position:relative;flex:0 0 ' + INFINITY_BTN_SIZE + 'px;width:' + INFINITY_BTN_SIZE + 'px;height:' + INFINITY_BTN_SIZE + 'px;padding:0;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;background:#eceef1;color:#18181b;transition:width .22s cubic-bezier(.2,.8,.2,1),flex-basis .22s cubic-bezier(.2,.8,.2,1),margin-left .22s cubic-bezier(.2,.8,.2,1),opacity .16s ease,background-color .14s ease,color .14s ease,transform .14s ease}',
-    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-inf-btn{background:#3b3b3f;color:#f4f4f5;box-shadow:inset 0 0 0 1px rgba(255,255,255,.08)}',
-    '.ptmod-ces-inf-btn:hover:not(:disabled){background:#e1e4ea;color:#6d3fd8;transform:scale(1.05)}',
-    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-inf-btn:hover:not(:disabled){background:#494950;color:#c4a1ff}',
-    '.ptmod-ces-inf-btn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:2.05;stroke-linecap:round;stroke-linejoin:round;display:block;flex-shrink:0}',
-    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-inf-btn,.ptmod-ces-portal[data-persistent-enabled="0"] .ptmod-ces-inf-btn{width:0;min-width:0;flex-basis:0;padding:0;margin-left:-' + RAIL_GAP + 'px;opacity:0;pointer-events:none;overflow:hidden;transform:scale(.7)}',
+    /* Pure negative-space isolation gap (no drawn divider lines — clean Codex breathing space) */
+    '.ptmod-ces-barrier-slot{flex:0 0 ' + BARRIER_SLOT_WIDTH + 'px;width:' + BARRIER_SLOT_WIDTH + 'px;height:' + RAIL_HEIGHT + 'px;pointer-events:none;transition:width .24s cubic-bezier(.2,.8,.2,1),flex-basis .24s cubic-bezier(.2,.8,.2,1),opacity .16s ease}',
+    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-barrier-slot,.ptmod-ces-portal[data-persistent-enabled="0"] .ptmod-ces-barrier-slot{width:0;min-width:0;flex-basis:0;opacity:0;overflow:hidden}',
 
-    /* Filled Capsule — Sky Blue -> Indigo/Violet Aurora -> Deep Cosmic Nebula Persistent */
-    '.ptmod-ces-fill-clip{position:absolute;top:0;bottom:0;left:0;width:calc((100% - ' + KNOB_SIZE + 'px) * var(--ptmod-ces-pos,0) + ' + KNOB_RADIUS + 'px);border-radius:9999px 0 0 9999px;overflow:hidden;pointer-events:none}',
+    /* Generous 34px sculptural ∞ orb with ambient nebula mist & delicate charge arc */
+    '.ptmod-ces-inf-btn{position:relative;flex:0 0 ' + INFINITY_BTN_SIZE + 'px;width:' + INFINITY_BTN_SIZE + 'px;height:' + INFINITY_BTN_SIZE + 'px;padding:0;border-radius:9999px;display:inline-flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#f2f3f7 0%,#e7eaf0 100%);color:#232329;box-shadow:0 1px 2.5px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.78);transform:translateX(var(--ptmod-ces-inf-shift,0px)) scale(1);transition:width .24s cubic-bezier(.2,.8,.2,1),flex-basis .24s cubic-bezier(.2,.8,.2,1),opacity .16s ease,background .18s ease,color .16s ease,transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .20s ease}',
+    '.ptmod-ces-inf-btn::before{content:"";position:absolute;inset:0;border-radius:9999px;background:radial-gradient(circle at 38% 32%,rgba(196,154,255,.34),rgba(116,64,230,.18) 58%,transparent 85%);opacity:var(--ptmod-ces-charge,0);pointer-events:none;transition:opacity .16s ease}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-inf-btn{background:linear-gradient(180deg,#44444b 0%,#38383f 100%);color:#f4f4f6;box-shadow:0 1px 3px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.10)}',
+    '.ptmod-ces-inf-btn:hover:not(:disabled){background:linear-gradient(180deg,#f0ecff 0%,#e6ddff 100%);color:#6735d8;box-shadow:0 2px 10px rgba(116,64,230,.18),inset 0 1px 0 rgba(255,255,255,.85);transform:translateX(var(--ptmod-ces-inf-shift,0px)) scale(1.045)}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-inf-btn:hover:not(:disabled){background:linear-gradient(180deg,#504568 0%,#403658 100%);color:#d6baff;box-shadow:0 2px 14px rgba(154,104,255,.28),inset 0 1px 0 rgba(255,255,255,.14)}',
+    '.ptmod-ces-portal[data-barrier-state="repel"] .ptmod-ces-inf-btn{background:linear-gradient(180deg,#efe9ff 0%,#e2d6ff 100%);color:#6735d8;box-shadow:0 2px 14px rgba(124,77,255,.26);transition:background .14s ease,color .14s ease,box-shadow .14s ease}',
+    '.ptmod-ces-portal[data-theme="dark"][data-barrier-state="repel"] .ptmod-ces-inf-btn{background:linear-gradient(180deg,#4c3c72 0%,#3c2e5e 100%);color:#e1ccff;box-shadow:0 2px 16px rgba(167,139,250,.34)}',
+    '.ptmod-ces-portal[data-persistent-confirm="1"] .ptmod-ces-inf-btn{background:linear-gradient(180deg,#ede5ff 0%,#dfd1ff 100%);color:#632ed8;box-shadow:0 2px 16px rgba(120,66,242,.34);animation:ptmod-ces-confirm-pulse 1.7s ease-in-out infinite}',
+    '.ptmod-ces-portal[data-theme="dark"][data-persistent-confirm="1"] .ptmod-ces-inf-btn{background:linear-gradient(180deg,#523e80 0%,#3f2e68 100%);color:#e9daff;box-shadow:0 2px 18px rgba(168,120,255,.42)}',
+    '@keyframes ptmod-ces-confirm-pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.06)}}',
+    '.ptmod-ces-inf-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none;opacity:0;transition:opacity .14s ease}',
+    '.ptmod-ces-inf-ring circle{fill:none;stroke:#7c4dff;stroke-width:1.85;stroke-linecap:round;stroke-dasharray:' + RING_CIRCUMFERENCE + ';stroke-dashoffset:calc(' + RING_CIRCUMFERENCE + ' * (1 - var(--ptmod-ces-charge,0)))}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-inf-ring circle{stroke:#c09dff}',
+    '.ptmod-ces-portal[data-barrier-state="repel"] .ptmod-ces-inf-ring,.ptmod-ces-portal[data-persistent-confirm="1"] .ptmod-ces-inf-ring{opacity:1}',
+    '.ptmod-ces-inf-glyph{position:relative;z-index:1;width:20px;height:11.5px;fill:none;stroke:currentColor;stroke-width:2.05;stroke-linecap:round;stroke-linejoin:round;display:block;flex-shrink:0}',
+    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-inf-btn,.ptmod-ces-portal[data-persistent-enabled="0"] .ptmod-ces-inf-btn{width:0;min-width:0;flex-basis:0;padding:0;opacity:0;pointer-events:none;overflow:hidden;transform:scale(.68)}',
+
+    /* Filled Capsule — Sky Blue -> Indigo/Violet Aurora -> Deep Mystical Flowing Cosmic Nebula */
+    '.ptmod-ces-fill-clip{position:absolute;top:0;bottom:0;left:0;width:min(100%,calc((100% - ' + KNOB_SIZE + 'px) * var(--ptmod-ces-pos,0) + ' + KNOB_RADIUS + 'px + var(--ptmod-ces-knob-ox,0px)));border-radius:9999px 0 0 9999px;overflow:hidden;pointer-events:none}',
     '.ptmod-ces-portal[data-open="1"] .ptmod-ces-fill-clip{will-change:width}',
-    '.ptmod-ces-fill-blue{position:absolute;inset:0;background:linear-gradient(90deg,#2484ff 0%,#3e9bff 100%);opacity:var(--ptmod-ces-blue-alpha,1);transition:opacity .14s ease}',
-    '.ptmod-ces-fill-aurora{position:absolute;inset:0;background:linear-gradient(92deg,#3374ff 0%,#5b6cf6 28%,#835cf6 58%,#a35ef8 84%,#ba76fc 100%);opacity:var(--ptmod-ces-aurora,0);transition:opacity .26s ease}',
+    '.ptmod-ces-fill-blue{position:absolute;inset:0;background:linear-gradient(90deg,#2484ff 0%,#3e9bff 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.24);opacity:var(--ptmod-ces-blue-alpha,1);transition:opacity .14s ease}',
+    '.ptmod-ces-fill-aurora{position:absolute;inset:0;background:linear-gradient(92deg,#3374ff 0%,#5b6cf6 28%,#835cf6 58%,#a35ef8 84%,#ba76fc 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.24);opacity:var(--ptmod-ces-aurora,0);transition:opacity .26s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fill-aurora{background:linear-gradient(92deg,#3b86ff 0%,#6470f8 30%,#8962fa 60%,#a36bf8 86%,#b480fc 100%)}',
     '.ptmod-ces-fill-aurora::after{content:"";position:absolute;inset:-6px -44px;background:linear-gradient(102deg,transparent 24%,rgba(255,255,255,.04) 38%,rgba(255,255,255,.15) 50%,rgba(255,255,255,.04) 62%,transparent 76%);animation:ptmod-ces-shimmer 4.2s ease-in-out infinite alternate;opacity:var(--ptmod-ces-aurora,0)}',
-    /* OpenAI Dec 2026 Persistent Mode Deep Cosmic Nebula Purple Gradient with misty cloud depth */
-    '.ptmod-ces-fill-persistent{position:absolute;inset:0;background:radial-gradient(ellipse 46% 120% at 68% 45%,rgba(190,145,255,.32),transparent 72%),radial-gradient(ellipse 34% 110% at 28% 58%,rgba(124,84,218,.24),transparent 70%),linear-gradient(92deg,#49336d 0%,#5e3e94 26%,#774bc8 56%,#925ee6 82%,#ac79fc 100%);opacity:0;transition:opacity .24s ease}',
-    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fill-persistent{background:radial-gradient(ellipse 48% 120% at 68% 45%,rgba(204,164,255,.30),transparent 72%),radial-gradient(ellipse 36% 110% at 26% 55%,rgba(138,98,236,.26),transparent 70%),linear-gradient(92deg,#563b84 0%,#6d49ad 26%,#8556d8 56%,#9e69ef 82%,#b785ff 100%)}',
+    /* Mystical Deep Cosmic Nebula Purple Gradient with dual counter-flowing aurora silk waves */
+    '.ptmod-ces-fill-persistent{position:absolute;inset:0;background:radial-gradient(ellipse 48% 135% at 70% 36%,rgba(196,138,255,.34),transparent 70%),radial-gradient(ellipse 42% 125% at 24% 66%,rgba(108,64,232,.36),transparent 72%),linear-gradient(92deg,#160d30 0%,#261556 26%,#3e2088 56%,#5c31c4 82%,#7c4de8 100%);box-shadow:inset 0 1px 0 rgba(226,204,255,.20);opacity:0;transition:opacity .24s ease}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fill-persistent{background:radial-gradient(ellipse 50% 135% at 70% 36%,rgba(212,160,255,.36),transparent 70%),radial-gradient(ellipse 44% 125% at 24% 66%,rgba(124,76,246,.38),transparent 72%),linear-gradient(92deg,#1b103a 0%,#2f1a69 26%,#4c27a3 56%,#6d3cd8 82%,#9162fa 100%)}',
     '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-fill-persistent{opacity:1}',
-    '.ptmod-ces-fill-persistent::after{content:"";position:absolute;inset:-6px -44px;background:linear-gradient(102deg,transparent 22%,rgba(255,255,255,.04) 36%,rgba(255,255,255,.14) 50%,rgba(255,255,255,.04) 64%,transparent 78%);animation:ptmod-ces-shimmer 4.8s ease-in-out infinite alternate}',
-    '.ptmod-ces-portal[data-dragging="1"] .ptmod-ces-fill-aurora,.ptmod-ces-portal[data-dragging="1"] .ptmod-ces-fill-blue,.ptmod-ces-portal[data-dragging="1"] .ptmod-ces-fill-persistent{transition:none}',
+    '.ptmod-ces-fill-persistent::before{content:"";position:absolute;inset:-8px -64px;background:radial-gradient(ellipse 38% 92% at 28% 48%,rgba(208,136,255,.42),transparent 64%),radial-gradient(ellipse 34% 88% at 74% 52%,rgba(126,162,255,.30),transparent 64%);animation:ptmod-ces-nebula-drift-a 7.2s ease-in-out infinite alternate}',
+    '.ptmod-ces-fill-persistent::after{content:"";position:absolute;inset:-6px -54px;background:linear-gradient(106deg,transparent 16%,rgba(212,162,255,.08) 34%,rgba(246,232,255,.28) 50%,rgba(182,120,255,.10) 66%,transparent 84%);animation:ptmod-ces-nebula-drift-b 5.4s ease-in-out infinite alternate}',
+    '.ptmod-ces-portal[data-dragging="1"] .ptmod-ces-fill-aurora,.ptmod-ces-portal[data-dragging="1"] .ptmod-ces-fill-blue{transition:none}',
     '@keyframes ptmod-ces-shimmer{from{transform:translateX(-42%)}to{transform:translateX(42%)}}',
+    '@keyframes ptmod-ces-nebula-drift-a{from{transform:translateX(-18%) scale(1.02)}to{transform:translateX(20%) scale(1.08)}}',
+    '@keyframes ptmod-ces-nebula-drift-b{from{transform:translateX(38%)}to{transform:translateX(-38%)}}',
 
     /* DPR-aware Bokeh Starfield Canvas */
     '.ptmod-ces-star-canvas{position:absolute;top:0;left:0;width:var(--ptmod-ces-rail-w,264px);height:' + RAIL_HEIGHT + 'px;display:block;pointer-events:none;opacity:var(--ptmod-ces-stars,0);transition:opacity .24s ease}',
@@ -577,13 +694,15 @@
     '.ptmod-ces-dot[data-hovered="1"]{transform:scale(1.55)}',
     '.ptmod-ces-portal[data-top-tier="1"] .ptmod-ces-dot,.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-dot{opacity:0}',
 
-    /* Pure White 30px Crowning Knob with embedded ∞ glyph in Persistent Mode */
-    '.ptmod-ces-knob{position:absolute;z-index:3;top:-2px;left:calc((100% - ' + KNOB_SIZE + 'px) * var(--ptmod-ces-pos,0));width:' + KNOB_SIZE + 'px;height:' + KNOB_SIZE + 'px;border-radius:50%;background:#ffffff;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.08);pointer-events:none;transform:scale(1);transition:transform .14s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease}',
+    /* Pure White 30px Crowning Knob with subtle sheen, repulsion squish & embedded ∞ glyph */
+    '.ptmod-ces-knob{position:absolute;z-index:3;top:-2px;left:calc((100% - ' + KNOB_SIZE + 'px) * var(--ptmod-ces-pos,0));width:' + KNOB_SIZE + 'px;height:' + KNOB_SIZE + 'px;border-radius:50%;background:linear-gradient(180deg,#ffffff 0%,#f5f6f8 100%);display:flex;align-items:center;justify-content:center;box-shadow:0 2px 6px rgba(15,23,42,.18),0 0 0 1px rgba(15,23,42,.08),inset 0 1px 0 rgba(255,255,255,.95);pointer-events:none;transform:translateX(var(--ptmod-ces-knob-ox,0px)) scale(var(--ptmod-ces-knob-sx,1),var(--ptmod-ces-knob-sy,1));transition:transform .16s cubic-bezier(.2,.8,.2,1),box-shadow .16s ease}',
     '.ptmod-ces-portal[data-open="1"] .ptmod-ces-knob{will-change:left,transform}',
-    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-knob{box-shadow:0 2px 8px rgba(0,0,0,.44),0 0 0 .5px rgba(255,255,255,.16)}',
-    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-knob{box-shadow:0 2px 10px rgba(74,51,111,.36),0 0 0 1px rgba(119,75,200,.14)}',
-    '.ptmod-ces-rail:hover .ptmod-ces-knob,.ptmod-ces-rail[data-dragging="1"] .ptmod-ces-knob{transform:scale(1.06)}',
-    '.ptmod-ces-knob-inf{width:15.5px;height:15.5px;fill:none;stroke:#241b35;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:0;transform:scale(.62);transition:opacity .16s ease,transform .20s cubic-bezier(.2,.8,.2,1)}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-knob{box-shadow:0 2px 8px rgba(0,0,0,.44),0 0 0 .5px rgba(255,255,255,.18),inset 0 1px 0 rgba(255,255,255,.92)}',
+    '.ptmod-ces-portal[data-barrier-state="repel"] .ptmod-ces-knob{transition:box-shadow .12s ease;box-shadow:0 2px 12px rgba(109,63,216,.34),0 0 16px rgba(144,96,255,.24),inset 0 1px 0 rgba(255,255,255,.95)}',
+    '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-knob{box-shadow:0 2px 12px rgba(74,40,148,.42),0 0 16px rgba(168,116,255,.32),inset 0 1px 0 rgba(255,255,255,.96)}',
+    '.ptmod-ces-rail:hover .ptmod-ces-knob{transform:translateX(var(--ptmod-ces-knob-ox,0px)) scale(1.05)}',
+    '.ptmod-ces-rail[data-dragging="1"] .ptmod-ces-knob{transform:translateX(var(--ptmod-ces-knob-ox,0px)) scale(calc(var(--ptmod-ces-knob-sx,1) * 1.05),calc(var(--ptmod-ces-knob-sy,1) * 1.05))}',
+    '.ptmod-ces-knob-inf{width:18.5px;height:10.6px;fill:none;stroke:#381e78;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 3px rgba(139,92,246,.32));opacity:0;transform:scale(.62);transition:opacity .18s ease,transform .22s cubic-bezier(.2,.8,.2,1)}',
     '.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-knob-inf{opacity:1;transform:scale(1)}',
 
     /* Unclipped 72px Micro-Burst Canvas */
@@ -594,8 +713,10 @@
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fixed-note{color:#a1a1aa}',
     '.ptmod-ces-fixed-inf{display:inline-flex;align-items:center;gap:4px;padding:3px 10px;border-radius:9999px;font-size:11.5px;font-weight:500;background:#eceef1;color:#374151;transition:background-color .14s ease,color .14s ease}',
     '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fixed-inf{background:#3b3b3f;color:#e4e4e7}',
+    '.ptmod-ces-fixed-inf[data-confirm="1"]{background:rgba(109,63,216,.14);color:#6d3fd8;box-shadow:0 0 0 1.5px rgba(109,63,216,.34)}',
+    '.ptmod-ces-portal[data-theme="dark"] .ptmod-ces-fixed-inf[data-confirm="1"]{background:rgba(154,108,255,.22);color:#e4d4ff;box-shadow:0 0 0 1.5px rgba(184,145,255,.42)}',
     '.ptmod-ces-fixed-inf[aria-pressed="true"]{background:linear-gradient(92deg,#5e3e94,#905ce4);color:#ffffff}',
-    '.ptmod-ces-fixed-inf svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.05;stroke-linecap:round;stroke-linejoin:round}',
+    '.ptmod-ces-fixed-inf svg{width:15.5px;height:9px;fill:none;stroke:currentColor;stroke-width:2.05;stroke-linecap:round;stroke-linejoin:round}',
 
     /* ── Select Model Pane (Airy 1:1 Codex list, quiet filter only for >=10 models) ── */
     '.ptmod-ces-models-pane{display:flex;flex-direction:column;height:100%}',
@@ -680,7 +801,7 @@
     '.ptmod-ces-tooltip{position:fixed;z-index:2147483640;max-width:236px;padding:5px 10px;border-radius:9px;background:#18181b;color:#f4f4f5;border:1px solid rgba(255,255,255,.10);box-shadow:0 8px 22px rgba(0,0,0,.30);font-family:var(--font-sans,system-ui,-apple-system,sans-serif);font-size:11.5px;font-weight:500;line-height:1.4;pointer-events:none;white-space:normal;word-break:break-word;opacity:0;transition:opacity .12s ease}',
     '.ptmod-ces-tooltip[data-visible="1"]{opacity:1}',
 
-    '@media (prefers-reduced-motion: reduce){.ptmod-ces-fill-aurora::after,.ptmod-ces-fill-persistent::after{animation:none!important}.ptmod-ces-warning-text,.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-model-sub{animation:none!important}.ptmod-ces-card,.ptmod-ces-portal,.ptmod-ces-pane,.ptmod-ces-inf-btn,.ptmod-ces-knob,.ptmod-ces-knob-inf,.ptmod-ces-dot,.ptmod-ces-switch,.ptmod-ces-switch::after,.ptmod-ces-fill-blue,.ptmod-ces-fill-aurora,.ptmod-ces-fill-persistent,.ptmod-ces-model-row,.ptmod-ces-seg-btn,.ptmod-ces-toggle-row,.ptmod-ces-tooltip{transition:none!important}}',
+    '@media (prefers-reduced-motion: reduce){.ptmod-ces-fill-aurora::after,.ptmod-ces-fill-persistent::before,.ptmod-ces-fill-persistent::after,.ptmod-ces-portal[data-persistent="1"] .ptmod-ces-rail,.ptmod-ces-portal[data-persistent-confirm="1"] .ptmod-ces-inf-btn{animation:none!important}.ptmod-ces-warning-text,.ptmod-ces-portal[data-persistent-warning="1"] .ptmod-ces-model-sub{animation:none!important}.ptmod-ces-card,.ptmod-ces-portal,.ptmod-ces-pane,.ptmod-ces-barrier-slot,.ptmod-ces-inf-btn,.ptmod-ces-inf-btn::before,.ptmod-ces-inf-ring,.ptmod-ces-effort-chevron,.ptmod-ces-knob,.ptmod-ces-knob-inf,.ptmod-ces-dot,.ptmod-ces-switch,.ptmod-ces-switch::after,.ptmod-ces-fill-blue,.ptmod-ces-fill-aurora,.ptmod-ces-fill-persistent,.ptmod-ces-model-row,.ptmod-ces-seg-btn,.ptmod-ces-toggle-row,.ptmod-ces-tooltip{transition:none!important}}',
   ].join('\n');
 
   var SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1120,7 +1241,14 @@
     var dragPointerId = null;
     var dragStartX = 0;
     var dragStartedOnPersistentKnob = false;
+    var dragExitingPersistent = false;
+    var dragExitPivotX = 0;
     var dragMovedPx = 0;
+    var dragAnchor = null;
+    var barrierState = { state: 'normal', tension: 0, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: false };
+    var persistentConfirmPending = false;
+    var persistentConfirmSource = '';
+    var persistentConfirmTimer = null;
     var hoveredDot = -1;
     var previewIndex = null;
     var previewPersistent = null; // null = follow settings.persistentMode, boolean = live drag preview
@@ -1179,7 +1307,9 @@
     var warningTextSpan = null;
     var railWrapEl = null;
     var railEl = null;
+    var barrierSlotEl = null;
     var infBtnEl = null;
+    var infRingEl = null;
     var fillClipEl = null;
     var fillBlueEl = null;
     var fillAuroraEl = null;
@@ -1313,6 +1443,7 @@
         trg.removeAttribute('data-ptmod-ces-open');
         trg.removeAttribute('data-ptmod-ces-selecting');
         trg.removeAttribute('data-ptmod-ces-open-label');
+        trg.removeAttribute('data-ptmod-ces-pointer');
       } catch (_e) { /* ignore */ }
     }
 
@@ -1343,7 +1474,7 @@
       var dpr = getCanvasDpr();
       var fallbackW = isPersistentDisplayed() || !settings.enablePersistentMode
         ? (POPOVER_WIDTH - 32)
-        : (POPOVER_WIDTH - 32 - INFINITY_BTN_SIZE - RAIL_GAP);
+        : (POPOVER_WIDTH - 32 - INFINITY_BTN_SIZE - BARRIER_SLOT_WIDTH);
       var cw = railEl.clientWidth > 40 ? railEl.clientWidth : fallbackW;
       var targetW = Math.round(cw * dpr);
       var targetH = Math.round(RAIL_HEIGHT * dpr);
@@ -1383,6 +1514,7 @@
       portalEl.setAttribute('data-agy-ext-root', 'codex-effort-slider');
       portalEl.setAttribute('data-open', '0');
       portalEl.setAttribute('data-placement', 'top');
+      portalEl.setAttribute('data-input-mod', 'pointer');
       portalEl.setAttribute('data-theme', detectDarkTheme(doc, win) ? 'dark' : 'light');
       portalEl.setAttribute('data-ticks', settings.reachedTicks);
       portalEl.setAttribute('data-persistent-enabled', settings.enablePersistentMode ? '1' : '0');
@@ -1496,7 +1628,7 @@
       knobEl = doc.createElement('div');
       knobEl.className = 'ptmod-ces-knob';
       knobEl.setAttribute('aria-hidden', 'true');
-      knobEl.appendChild(makeSvg(doc, '0 0 24 24', [INFINITY_SVG_PATH], 'ptmod-ces-knob-inf'));
+      knobEl.appendChild(makeSvg(doc, INFINITY_SVG_VIEWBOX, [INFINITY_SVG_PATH], 'ptmod-ces-knob-inf'));
 
       burstCanvas = doc.createElement('canvas');
       burstCanvas.className = 'ptmod-ces-burst-canvas';
@@ -1518,23 +1650,51 @@
         } catch (_e) { railResizeObserver = null; }
       }
 
-      /* Separate circular ∞ Persistent button right beside the effort rail */
+      /* Clean negative-space isolation gap between Max Effort and ∞ orb (zero drawn divider line) */
+      barrierSlotEl = doc.createElement('div');
+      barrierSlotEl.className = 'ptmod-ces-barrier-slot';
+      barrierSlotEl.setAttribute('aria-hidden', 'true');
+
+      /* Generous 34px sculptural ∞ Persistent orb with SVG charge arc */
       infBtnEl = doc.createElement('button');
       infBtnEl.type = 'button';
       infBtnEl.className = 'ptmod-ces-inf-btn';
       infBtnEl.setAttribute('data-testid', 'ptmod-ces-persistent-btn');
-      infBtnEl.appendChild(makeSvg(doc, '0 0 24 24', [INFINITY_SVG_PATH]));
-      infBtnEl.addEventListener('mouseenter', function () { showTooltip(infBtnEl, tr('persistentTooltip')); });
+
+      infRingEl = doc.createElementNS(SVG_NS, 'svg');
+      infRingEl.setAttribute('viewBox', '0 0 34 34');
+      infRingEl.setAttribute('aria-hidden', 'true');
+      infRingEl.setAttribute('class', 'ptmod-ces-inf-ring');
+      var ringCircle = doc.createElementNS(SVG_NS, 'circle');
+      ringCircle.setAttribute('cx', '17');
+      ringCircle.setAttribute('cy', '17');
+      ringCircle.setAttribute('r', '15.5');
+      infRingEl.appendChild(ringCircle);
+      infBtnEl.appendChild(infRingEl);
+      infBtnEl.appendChild(makeSvg(doc, INFINITY_SVG_VIEWBOX, [INFINITY_SVG_PATH], 'ptmod-ces-inf-glyph'));
+
+      infBtnEl.addEventListener('mouseenter', function () {
+        showTooltip(infBtnEl, persistentConfirmPending ? tr('persistentConfirmTooltip') : tr('persistentTooltip'));
+      });
       infBtnEl.addEventListener('mouseleave', function () { hideTooltip(infBtnEl); });
-      infBtnEl.addEventListener('focus', function () { showTooltip(infBtnEl, tr('persistentTooltip')); });
+      infBtnEl.addEventListener('focus', function () {
+        showTooltip(infBtnEl, persistentConfirmPending ? tr('persistentConfirmTooltip') : tr('persistentTooltip'));
+      });
       infBtnEl.addEventListener('blur', function () { hideTooltip(infBtnEl); });
       infBtnEl.addEventListener('click', function (ev) {
         ev.stopPropagation();
         hideTooltip();
-        activatePersistentMode(true);
+        if (isPersistentArmed()) return;
+        if (persistentConfirmPending) {
+          clearPersistentConfirm(false);
+          activatePersistentMode(true);
+        } else {
+          armPersistentConfirm('click');
+        }
       });
 
       railWrapEl.appendChild(railEl);
+      railWrapEl.appendChild(barrierSlotEl);
       railWrapEl.appendChild(infBtnEl);
 
       fixedNoteEl = doc.createElement('div');
@@ -1544,14 +1704,20 @@
       fixedInfBtnEl = doc.createElement('button');
       fixedInfBtnEl.type = 'button';
       fixedInfBtnEl.className = 'ptmod-ces-fixed-inf';
-      fixedInfBtnEl.appendChild(makeSvg(doc, '0 0 24 24', [INFINITY_SVG_PATH]));
+      fixedInfBtnEl.appendChild(makeSvg(doc, INFINITY_SVG_VIEWBOX, [INFINITY_SVG_PATH]));
       var fixedInfLbl = doc.createElement('span');
       fixedInfBtnEl.appendChild(fixedInfLbl);
       fixedInfBtnEl._labelEl = fixedInfLbl;
       fixedInfBtnEl.addEventListener('click', function (ev) {
         ev.stopPropagation();
-        if (isPersistentArmed()) deactivatePersistentMode(true);
-        else activatePersistentMode(true);
+        if (isPersistentArmed()) {
+          deactivatePersistentMode(true);
+        } else if (persistentConfirmPending) {
+          clearPersistentConfirm(false);
+          activatePersistentMode(true);
+        } else {
+          armPersistentConfirm('click');
+        }
       });
       fixedNoteEl.appendChild(fixedNoteTextEl);
       fixedNoteEl.appendChild(fixedInfBtnEl);
@@ -1762,7 +1928,39 @@
       doc.body.appendChild(tooltipEl);
     }
 
-    /* ── Persistent Mode Activation / Deactivation ── */
+    /* ── Persistent Mode Confirmation, Barrier Reset & Activation ── */
+    function resetBarrierVisuals() {
+      barrierState = { state: 'normal', tension: 0, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: false };
+    }
+
+    function clearPersistentConfirm(shouldRender) {
+      if (persistentConfirmTimer) {
+        clearTimeout(persistentConfirmTimer);
+        persistentConfirmTimer = null;
+      }
+      var wasPending = persistentConfirmPending;
+      persistentConfirmPending = false;
+      persistentConfirmSource = '';
+      if (wasPending && shouldRender && isOpen && currentPane === 'effort') {
+        renderEffortState(isPersistentDisplayed() ? 1 : motion.x);
+      }
+    }
+
+    function armPersistentConfirm(source) {
+      if (!settings.enablePersistentMode || isPersistentArmed()) return;
+      cancelQuotaWarning();
+      if (persistentConfirmTimer) clearTimeout(persistentConfirmTimer);
+      persistentConfirmPending = true;
+      persistentConfirmSource = source || 'click';
+      persistentConfirmTimer = setTimeout(function () {
+        persistentConfirmTimer = null;
+        if (!disposed) clearPersistentConfirm(true);
+      }, CONFIRM_TIMEOUT_MS);
+      if (isOpen && currentPane === 'effort') {
+        renderEffortState(motion.x);
+      }
+    }
+
     function persistSettingsPatch(patch) {
       settings = normalizeSettings(patch, settings, { replaceModelEfforts: false });
       writeLocalStorage();
@@ -1771,6 +1969,22 @@
 
     function activatePersistentMode(withNotice) {
       if (!settings.enablePersistentMode) return;
+      clearPersistentConfirm(false);
+      resetBarrierVisuals();
+
+      // Ensure catalog is hydrated even if invoked before the popover was ever opened
+      if (!catalog || !catalog.activeItem) {
+        var targetTrg = (activeTrigger && activeTrigger.isConnected)
+          ? activeTrigger
+          : (doc && typeof doc.querySelector === 'function' ? doc.querySelector('[data-testid="model-selector-trigger"]') : null);
+        if (targetTrg) {
+          var prevTrg = activeTrigger;
+          activeTrigger = targetTrg;
+          var hostSt = refreshCatalogFromHost();
+          if (hostSt.deferNative && !isOpen) activeTrigger = prevTrg;
+        }
+      }
+
       var lvls = activeLevels();
       var highestIdx = highestEnabledIndexFor(lvls);
       var wasArmed = isPersistentArmed();
@@ -1792,7 +2006,7 @@
       if (withNotice && !wasArmed) {
         triggerPersistentWarningAndBurst();
       } else {
-        if (settings.showSparkles && !prefersReducedMotion(win)) {
+        if (settings.showSparkles && !prefersReducedMotion(win) && (!burstStartMs || (nowMs() - burstStartMs) > 320)) {
           burstStartMs = nowMs();
         }
       }
@@ -1803,6 +2017,8 @@
     }
 
     function deactivatePersistentMode(shouldCommitRender) {
+      clearPersistentConfirm(false);
+      resetBarrierVisuals();
       previewPersistent = null;
       if (!settings.persistentMode) return;
       cancelQuotaWarning();
@@ -1822,8 +2038,12 @@
       syncAllTriggers();
     }
 
-    /* ── Rail Pointer & Keyboard Interactions (Including Drag-to-∞ & Click-∞) ─ */
-    function railPctFromClientX(clientX) {
+    /* ── Rail Pointer & Keyboard Interactions (Isolation Barrier + Repel-Then-Snap) ─ */
+    function railPctFromClientX(clientX, anchorOverride) {
+      if (anchorOverride) {
+        var usableA = Math.max(1, anchorOverride.normalRailWidth - KNOB_SIZE);
+        return clamp01((clientX - anchorOverride.railLeft - KNOB_RADIUS) / usableA);
+      }
       var rect = railEl && railEl.getBoundingClientRect ? railEl.getBoundingClientRect() : { left: 0, width: POPOVER_WIDTH - 32 };
       var usable = Math.max(1, (rect.width || (POPOVER_WIDTH - 32)) - KNOB_SIZE);
       return clamp01((clientX - rect.left - KNOB_RADIUS) / usable);
@@ -1889,7 +2109,7 @@
 
     function triggerPersistentWarningAndBurst() {
       if (settings.showSparkles && !prefersReducedMotion(win)) {
-        burstStartMs = nowMs();
+        if (!burstStartMs || (nowMs() - burstStartMs) > 320) burstStartMs = nowMs();
         ensureAnimationLoop();
       }
       if (!settings.showQuotaWarning) return;
@@ -1952,6 +2172,8 @@
         if (dragPointerId !== null && ev && ev.pointerId !== undefined && ev.pointerId !== dragPointerId) return;
         dragging = false;
         dragPointerId = null;
+        dragAnchor = null;
+        dragExitingPersistent = false;
         detachWindowDragFallback();
         railEl.setAttribute('data-dragging', '0');
         portalEl.setAttribute('data-dragging', '0');
@@ -1961,15 +2183,18 @@
           dragStartedOnPersistentKnob = false;
           previewIndex = null;
           previewPersistent = null;
+          resetBarrierVisuals();
           deactivatePersistentMode(true);
           return;
         }
         dragStartedOnPersistentKnob = false;
 
-        var wantPersistent = Boolean(settings.enablePersistentMode && previewPersistent === true);
+        var wasRepelling = barrierState.state === 'repel';
+        var wantPersistent = Boolean(settings.enablePersistentMode && previewPersistent === true && barrierState.snapped);
         var candidate = previewIndex !== null ? previewIndex : committedIndex();
         previewIndex = null;
         previewPersistent = null;
+        resetBarrierVisuals();
 
         if (wantPersistent) {
           activatePersistentMode(true);
@@ -1985,6 +2210,10 @@
         if (lvls[candidate] && lvls[candidate].disabled) cancelQuotaWarning();
 
         motion.target = pctFromIndex(targetIdx, lvls.length);
+        if (wasRepelling && settings.motion !== 'quick' && !prefersReducedMotion(win)) {
+          // Smooth spring-back recoil after releasing inside the repulsion zone
+          motion.v = -1.6;
+        }
         scheduleRailResizeSync();
         ensureAnimationLoop();
         if (lvls[targetIdx] && !lvls[targetIdx].disabled) {
@@ -1995,22 +2224,47 @@
       }
 
       railEl.addEventListener('pointerdown', function (ev) {
+        if (disposed || !isOpen) return;
         var lvls = activeLevels();
         if (lvls.length < 2) return;
         if (ev.button !== undefined && ev.button !== 0) return;
         ev.preventDefault();
         ev.stopPropagation();
+        hideTooltip();
         if (typeof railEl.focus === 'function') railEl.focus({ preventScroll: true });
         if (typeof railEl.setPointerCapture === 'function' && ev.pointerId !== undefined) {
           try { railEl.setPointerCapture(ev.pointerId); } catch (_e) { /* fallback listeners handle release */ }
         }
 
+        var wrapRect = railWrapEl && railWrapEl.getBoundingClientRect
+          ? railWrapEl.getBoundingClientRect()
+          : { left: 0, right: POPOVER_WIDTH - 32, width: POPOVER_WIDTH - 32 };
         var rect = railEl.getBoundingClientRect ? railEl.getBoundingClientRect() : { left: 0, right: POPOVER_WIDTH - 32, width: POPOVER_WIDTH - 32 };
+        var startedPersistent = isPersistentArmed();
+        var normalRailWidth = startedPersistent && settings.enablePersistentMode
+          ? Math.max(80, (wrapRect.width || (POPOVER_WIDTH - 32)) - INFINITY_BTN_SIZE - BARRIER_SLOT_WIDTH)
+          : (rect.width || (POPOVER_WIDTH - 32 - INFINITY_BTN_SIZE - BARRIER_SLOT_WIDTH));
+        var maxCenterX = rect.left + normalRailWidth - KNOB_RADIUS;
+        var infCenterX = (wrapRect.right || (rect.left + POPOVER_WIDTH - 32)) - (INFINITY_BTN_SIZE / 2);
+        var snapThresholdPx = Math.max(BARRIER_SNAP_DEFAULT_PX, (infCenterX - maxCenterX) + 4);
+        var exitOvershootPx = Math.max(10, (wrapRect.right - KNOB_SIZE - BARRIER_EXIT_HYSTERESIS_PX) - maxCenterX);
+
+        dragAnchor = {
+          railLeft: rect.left,
+          wrapRight: wrapRect.right || (rect.left + POPOVER_WIDTH - 32),
+          normalRailWidth: normalRailWidth,
+          maxCenterX: maxCenterX,
+          snapThresholdPx: snapThresholdPx,
+          exitOvershootPx: exitOvershootPx,
+        };
+
         dragging = true;
         dragPointerId = ev.pointerId !== undefined ? ev.pointerId : null;
         dragStartX = ev.clientX;
         dragMovedPx = 0;
-        dragStartedOnPersistentKnob = isPersistentArmed() && (ev.clientX >= rect.right - KNOB_SIZE - 4);
+        dragExitingPersistent = false;
+        dragExitPivotX = ev.clientX;
+        dragStartedOnPersistentKnob = startedPersistent && (ev.clientX >= rect.right - KNOB_SIZE - 4);
         hoveredDot = -1;
         railEl.setAttribute('data-dragging', '1');
         portalEl.setAttribute('data-dragging', '1');
@@ -2027,8 +2281,10 @@
         }
 
         if (dragStartedOnPersistentKnob) {
+          clearPersistentConfirm(false);
           previewPersistent = true;
           previewIndex = highestEnabledIndexFor(lvls);
+          barrierState = { state: 'snapped', tension: 1, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: true };
           motion.x = 1;
           motion.target = 1;
           motion.v = 0;
@@ -2037,7 +2293,9 @@
           return;
         }
 
-        var pct = railPctFromClientX(ev.clientX);
+        clearPersistentConfirm(false);
+        resetBarrierVisuals();
+        var pct = railPctFromClientX(ev.clientX, dragAnchor);
         var prevIdx = currentDisplayedIndex();
         var rawIdx = indexFromPct(pct, lvls.length);
         var nextIdx = (lvls[rawIdx] && !lvls[rawIdx].disabled) ? rawIdx : nearestEnabledIndex(lvls, rawIdx);
@@ -2053,37 +2311,76 @@
       });
 
       railEl.addEventListener('pointermove', function (ev) {
+        if (disposed || !isOpen) return;
         var lvls = activeLevels();
         if (lvls.length < 2) return;
         if (dragging && (dragPointerId === null || ev.pointerId === dragPointerId)) {
           dragMovedPx = Math.max(dragMovedPx, Math.abs(ev.clientX - dragStartX));
-          var wrapRect = railWrapEl && railWrapEl.getBoundingClientRect ? railWrapEl.getBoundingClientRect() : null;
-          var railRect = railEl.getBoundingClientRect ? railEl.getBoundingClientRect() : { left: 0, right: POPOVER_WIDTH - 32, width: POPOVER_WIDTH - 32 };
 
-          // Dragging across the right edge into the ∞ zone snaps cleanly into Persistent Mode
-          if (settings.enablePersistentMode && wrapRect && wrapRect.width > 60) {
-            var enterPersistentX = previewPersistent === true
-              ? (wrapRect.right - KNOB_SIZE - 8)
-              : (railRect.right + 2);
-            if (ev.clientX >= enterPersistentX) {
-              var wasP = previewPersistent === true;
+          // Evaluate two-stage isolation barrier ("先斥力、再吸附") using frozen drag anchor coordinates
+          if (settings.enablePersistentMode && dragAnchor && dragAnchor.normalRailWidth > 40) {
+            var overshoot = ev.clientX - dragAnchor.maxCenterX;
+            var wasSnapped = previewPersistent === true;
+            if (dragExitingPersistent) {
+              if (ev.clientX < dragExitPivotX) dragExitPivotX = ev.clientX;
+              if (overshoot <= BARRIER_DEADZONE_PX || (ev.clientX - dragExitPivotX) >= 6) {
+                dragExitingPersistent = false;
+              }
+            }
+            var nextBarrier = dragExitingPersistent
+              ? { state: 'normal', tension: 0, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: false }
+              : evaluatePersistentBarrier(overshoot, wasSnapped, {
+                  snapThresholdPx: dragAnchor.snapThresholdPx,
+                  exitOvershootPx: dragAnchor.exitOvershootPx,
+                });
+            if (wasSnapped && !nextBarrier.snapped) {
+              dragExitingPersistent = true;
+              dragExitPivotX = ev.clientX;
+              nextBarrier = { state: 'normal', tension: 0, knobOffsetPx: 0, infShiftPx: 0, squish: 0, snapped: false };
+            }
+            barrierState = nextBarrier;
+
+            if (nextBarrier.snapped) {
               previewPersistent = true;
               previewIndex = highestEnabledIndexFor(lvls);
               motion.x = 1;
               motion.target = 1;
               motion.v = 0;
-              if (!wasP) triggerPersistentWarningAndBurst();
+              if (!wasSnapped) {
+                cancelQuotaWarning();
+                if (settings.showSparkles && !prefersReducedMotion(win)) {
+                  burstStartMs = nowMs();
+                }
+              }
               renderEffortState(1);
               scheduleRailResizeSync();
+              ensureAnimationLoop();
               return;
             }
+
+            if (nextBarrier.state === 'repel') {
+              var wasPrevP = previewPersistent === true;
+              previewPersistent = false;
+              var hiIdx = highestEnabledIndexFor(lvls);
+              previewIndex = hiIdx >= 0 ? hiIdx : (lvls.length - 1);
+              motion.x = 1;
+              motion.target = 1;
+              motion.v = 0;
+              cancelQuotaWarning();
+              renderEffortState(1);
+              if (wasPrevP) scheduleRailResizeSync();
+              ensureAnimationLoop();
+              return;
+            }
+          } else {
+            resetBarrierVisuals();
           }
 
           var wasPrevPersistent = previewPersistent === true;
           previewPersistent = false;
           if (wasPrevPersistent) cancelQuotaWarning();
 
-          var pct = railPctFromClientX(ev.clientX);
+          var pct = railPctFromClientX(ev.clientX, dragAnchor);
           var prevIdx = currentDisplayedIndex();
           var posFloat = pct * (lvls.length - 1);
           var rawIdx = detentTargetIndex(posFloat, prevIdx, lvls.length);
@@ -2098,7 +2395,15 @@
           return;
         }
 
-        if (isPersistentDisplayed()) return;
+        if (isPersistentDisplayed()) {
+          var pRect = railEl.getBoundingClientRect ? railEl.getBoundingClientRect() : { right: POPOVER_WIDTH - 16 };
+          if (ev.clientX >= pRect.right - KNOB_SIZE - 6 && knobEl) {
+            showTooltip(knobEl, tr('persistentExitTooltip'));
+          } else {
+            hideTooltip(knobEl);
+          }
+          return;
+        }
         var pctHover = railPctFromClientX(ev.clientX);
         var rect = railEl.getBoundingClientRect ? railEl.getBoundingClientRect() : { left: 0, width: POPOVER_WIDTH - 32 };
         var usable = Math.max(1, (rect.width || (POPOVER_WIDTH - 32)) - KNOB_SIZE);
@@ -2116,13 +2421,14 @@
       railEl.addEventListener('pointercancel', finishDrag);
       railEl.addEventListener('lostpointercapture', finishDrag);
       railEl.addEventListener('pointerleave', function () {
+        hideTooltip(knobEl);
         if (hoveredDot !== -1) {
           hoveredDot = -1;
           updateDotStates(currentDisplayedIndex());
         }
       });
 
-      function stepEffort(delta) {
+      function stepEffort(delta, source) {
         var lvls = activeLevels();
         if (lvls.length < 2) return;
         if (isPersistentArmed()) {
@@ -2143,11 +2449,24 @@
         while (next >= 0 && next < lvls.length && lvls[next] && lvls[next].disabled) {
           next += delta > 0 ? 1 : -1;
         }
-        if (delta > 0 && next >= lvls.length && settings.enablePersistentMode) {
-          activatePersistentMode(true);
+        if (delta > 0 && next >= lvls.length) {
+          // Wheel scrolling never crosses the isolation barrier into Persistent Mode
+          if (source === 'wheel') return;
+          if (settings.enablePersistentMode) {
+            if (persistentConfirmPending) {
+              clearPersistentConfirm(false);
+              activatePersistentMode(true);
+            } else {
+              armPersistentConfirm('keyboard');
+            }
+          }
           return;
         }
-        if (next < 0 || next >= lvls.length || next === cur) return;
+        if (next < 0 || next >= lvls.length || next === cur) {
+          clearPersistentConfirm(true);
+          return;
+        }
+        clearPersistentConfirm(false);
         onLevelPreviewChanged(cur, next);
         motion.target = pctFromIndex(next, lvls.length);
         ensureAnimationLoop();
@@ -2157,32 +2476,49 @@
       railEl.addEventListener('keydown', function (ev) {
         var lvls = activeLevels();
         if (lvls.length < 2) return;
-        if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') { ev.preventDefault(); ev.stopPropagation(); stepEffort(1); }
-        else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') { ev.preventDefault(); ev.stopPropagation(); stepEffort(-1); }
+        if (ev.key === 'Enter' && persistentConfirmPending && settings.enablePersistentMode && !isPersistentArmed()) {
+          ev.preventDefault();
+          ev.stopPropagation();
+          clearPersistentConfirm(false);
+          activatePersistentMode(true);
+          return;
+        }
+        if (ev.key === 'ArrowRight' || ev.key === 'ArrowUp') { ev.preventDefault(); ev.stopPropagation(); stepEffort(1, 'keyboard'); }
+        else if (ev.key === 'ArrowLeft' || ev.key === 'ArrowDown') { ev.preventDefault(); ev.stopPropagation(); stepEffort(-1, 'keyboard'); }
         else if (ev.key === 'Home') {
-          ev.preventDefault(); ev.stopPropagation();
+          ev.preventDefault();
+          ev.stopPropagation();
           var wasPersistent = isPersistentArmed();
           if (wasPersistent) deactivatePersistentMode(false);
           var first = nearestEnabledIndex(lvls, 0);
           if (first !== currentDisplayedIndex() || wasPersistent) {
+            clearPersistentConfirm(false);
             onLevelPreviewChanged(currentDisplayedIndex(), first);
             motion.target = pctFromIndex(first, lvls.length);
             scheduleRailResizeSync();
             ensureAnimationLoop();
             commitEffortIndex(first, { keepPersistent: false });
+          } else {
+            clearPersistentConfirm(true);
           }
         } else if (ev.key === 'End') {
           ev.preventDefault(); ev.stopPropagation();
-          if (settings.enablePersistentMode) {
-            activatePersistentMode(true);
-            return;
-          }
           var last = nearestEnabledIndex(lvls, lvls.length - 1);
-          if (last !== currentDisplayedIndex()) {
+          if (last !== currentDisplayedIndex() && !isPersistentArmed()) {
+            clearPersistentConfirm(false);
             onLevelPreviewChanged(currentDisplayedIndex(), last);
             motion.target = pctFromIndex(last, lvls.length);
             ensureAnimationLoop();
             commitEffortIndex(last, { keepPersistent: false });
+            return;
+          }
+          if (settings.enablePersistentMode && !isPersistentArmed()) {
+            if (persistentConfirmPending) {
+              clearPersistentConfirm(false);
+              activatePersistentMode(true);
+            } else {
+              armPersistentConfirm('keyboard');
+            }
           }
         }
       });
@@ -2212,7 +2548,7 @@
         var dir = wheelAccum > 0 ? 1 : -1;
         wheelAccum = 0;
         wheelLastStepMs = now;
-        stepEffort(dir);
+        stepEffort(dir, 'wheel');
       }, { passive: false });
     }
 
@@ -2312,6 +2648,8 @@
       if (!catalog || !catalog.activeItem) return;
       var item = catalog.activeItem;
       var wasPersistent = isPersistentArmed();
+      clearPersistentConfirm(false);
+      resetBarrierVisuals();
       cancelQuotaWarning();
       if (wasPersistent) {
         persistSettingsPatch({ persistentMode: false, persistentActivatedAt: 0 });
@@ -2626,6 +2964,10 @@
       var idx = currentDisplayedIndex();
       var lvl = lvls[idx] || null;
       var persistentNow = isPersistentDisplayed();
+      var isRepelling = Boolean(dragging && !persistentNow && barrierState.state === 'repel');
+      var isSnapPreview = Boolean(dragging && previewPersistent === true && !isPersistentArmed());
+      var isConfirming = Boolean(!dragging && !persistentNow && persistentConfirmPending && settings.enablePersistentMode);
+      var showGuideSub = Boolean(isRepelling || isSnapPreview || isConfirming);
       var pct = persistentNow
         ? 1
         : (typeof posPct === 'number' ? clamp01(posPct) : pctFromIndex(idx, lvls.length));
@@ -2638,18 +2980,33 @@
       portalEl.setAttribute('data-top-tier', topTier ? '1' : '0');
       portalEl.setAttribute('data-persistent-enabled', settings.enablePersistentMode ? '1' : '0');
       portalEl.setAttribute('data-persistent', persistentNow ? '1' : '0');
-      portalEl.setAttribute('data-persistent-warning', (showingPersistentWarning && persistentNow) ? '1' : '0');
+      portalEl.setAttribute('data-persistent-confirm', isConfirming ? '1' : '0');
+      portalEl.setAttribute('data-persistent-guide', showGuideSub ? '1' : '0');
+      portalEl.setAttribute('data-barrier-state', isRepelling ? 'repel' : (persistentNow ? 'snapped' : 'normal'));
+      portalEl.setAttribute('data-persistent-warning', (showingPersistentWarning && persistentNow && !showGuideSub) ? '1' : '0');
       portalEl.setAttribute('data-locked', isMulti ? '0' : '1');
       portalEl.setAttribute('data-ticks', settings.reachedTicks);
 
       portalEl.setAttribute('aria-label', tr('dialogLabel'));
-      if (persistentNow) {
+      if (isConfirming) {
+        effortTitleText.textContent = tr('persistentConfirmTitle');
+      } else if (persistentNow) {
         effortTitleText.textContent = tr('persistentTitle');
       } else {
         effortTitleText.textContent = isMulti && lvl ? effortName(lvl.id, false) : item.label;
       }
 
-      if (showingPersistentWarning && persistentNow) {
+      if (isSnapPreview) {
+        modelSubSpan.textContent = tr('persistentReleaseSub');
+        modelSubSpan.title = tr('persistentReleaseSub');
+      } else if (isRepelling) {
+        modelSubSpan.textContent = tr('persistentRepelSub');
+        modelSubSpan.title = tr('persistentRepelSub');
+      } else if (isConfirming) {
+        var confSub = persistentConfirmSource === 'keyboard' ? tr('persistentConfirmKeySub') : tr('persistentConfirmClickSub');
+        modelSubSpan.textContent = confSub;
+        modelSubSpan.title = confSub;
+      } else if (showingPersistentWarning && persistentNow) {
         modelSubSpan.textContent = tr('quotaWarning');
         modelSubSpan.title = tr('quotaWarning');
       } else {
@@ -2663,11 +3020,15 @@
       toolRightBtn.setAttribute('aria-label', tr('resetDefault'));
       headerBtn.setAttribute('aria-label', tr('selectModel'));
       if (infBtnEl) {
-        infBtnEl.setAttribute('aria-label', tr('persistentAria'));
-        infBtnEl.setAttribute('aria-pressed', persistentNow ? 'true' : 'false');
+        var chargeVal = isConfirming ? 1 : (isRepelling ? barrierState.tension : 0);
+        infBtnEl.setAttribute('aria-label', isConfirming ? tr('persistentConfirmAria') : tr('persistentAria'));
+        infBtnEl.setAttribute('aria-pressed', persistentNow ? 'true' : (isConfirming ? 'mixed' : 'false'));
+        infBtnEl.setAttribute('data-confirm', isConfirming ? '1' : '0');
+        infBtnEl.style.setProperty('--ptmod-ces-charge', String(Math.round(chargeVal * 1000) / 1000));
+        infBtnEl.style.setProperty('--ptmod-ces-inf-shift', (isRepelling ? barrierState.infShiftPx : 0) + 'px');
       }
 
-      var isAtDefault = !persistentNow && (!isMulti || (lvl && item.defaultEffort && normalizeEffortId(lvl.id) === normalizeEffortId(item.defaultEffort)));
+      var isAtDefault = !persistentNow && !isConfirming && (!isMulti || (lvl && item.defaultEffort && normalizeEffortId(lvl.id) === normalizeEffortId(item.defaultEffort)));
       toolRightBtn.disabled = Boolean(isAtDefault);
 
       if (!isMulti) {
@@ -2676,8 +3037,9 @@
         fixedNoteTextEl.textContent = tr('fixedEffort');
         if (fixedInfBtnEl) {
           fixedInfBtnEl.style.display = settings.enablePersistentMode ? 'inline-flex' : 'none';
-          fixedInfBtnEl.setAttribute('aria-pressed', persistentNow ? 'true' : 'false');
-          fixedInfBtnEl._labelEl.textContent = tr('persistentFixedToggle');
+          fixedInfBtnEl.setAttribute('aria-pressed', persistentNow ? 'true' : (isConfirming ? 'mixed' : 'false'));
+          fixedInfBtnEl.setAttribute('data-confirm', isConfirming ? '1' : '0');
+          fixedInfBtnEl._labelEl.textContent = isConfirming ? tr('persistentFixedConfirm') : tr('persistentFixedToggle');
         }
         return;
       }
@@ -2689,6 +3051,12 @@
       updateDotStates(idx);
 
       railEl.style.setProperty('--ptmod-ces-pos', String(Math.round(pct * 10000) / 10000));
+      var knobOx = isRepelling ? barrierState.knobOffsetPx : 0;
+      var knobSx = isRepelling ? Math.round((1 - barrierState.squish * 0.05) * 1000) / 1000 : 1;
+      var knobSy = isRepelling ? Math.round((1 + barrierState.squish * 0.045) * 1000) / 1000 : 1;
+      railEl.style.setProperty('--ptmod-ces-knob-ox', knobOx + 'px');
+      railEl.style.setProperty('--ptmod-ces-knob-sx', String(knobSx));
+      railEl.style.setProperty('--ptmod-ces-knob-sy', String(knobSy));
       var blueAlpha = persistentNow ? 0 : (pct <= 0.015 ? 0 : Math.min(1, pct / 0.08));
       railEl.style.setProperty('--ptmod-ces-blue-alpha', String(Math.round(blueAlpha * 1000) / 1000));
       railEl.style.setProperty('--ptmod-ces-aurora', String(Math.round(aurora * 1000) / 1000));
@@ -3032,6 +3400,7 @@
 
     function setPane(nextPane, opts) {
       hideTooltip();
+      if (nextPane !== 'effort') clearPersistentConfirm(false);
       currentPane = nextPane;
       effortPaneEl.setAttribute('data-hidden', nextPane !== 'effort' ? '1' : '0');
       modelsPaneEl.setAttribute('data-hidden', nextPane !== 'models' ? '1' : '0');
@@ -3098,33 +3467,56 @@
           var w = railWidthPx;
           var h = RAIL_HEIGHT;
           var isP = isPersistentDisplayed();
+
+          /* Mystical flowing cosmic nebula light clouds layered softly behind the starfield when Persistent is active */
+          if (isP && typeof starCtx.createRadialGradient === 'function') {
+            for (var n = 0; n < NEBULA_CLOUDS.length; n += 1) {
+              var cl = NEBULA_CLOUDS[n];
+              var nxFrac = ((cl.x0 + t * cl.speed) % 1.24 + 1.24) % 1.24 - 0.12;
+              var nyFrac = cl.y0 + Math.sin(t * cl.sway + cl.phase) * 0.18;
+              var ncx = nxFrac * w * dpr;
+              var ncy = nyFrac * h * dpr;
+              var nr = Math.max(w * cl.rx, h * cl.ry) * dpr;
+              var pulse = 0.76 + 0.24 * Math.sin(t * 0.65 + cl.phase);
+              var na = cl.alpha * pulse * lastStarEnergy;
+              var nGrad = starCtx.createRadialGradient(ncx, ncy, 0, ncx, ncy, nr);
+              nGrad.addColorStop(0, 'rgba(' + cl.color[0] + ',' + cl.color[1] + ',' + cl.color[2] + ',' + na.toFixed(3) + ')');
+              nGrad.addColorStop(0.45, 'rgba(' + cl.color[0] + ',' + cl.color[1] + ',' + cl.color[2] + ',' + (na * 0.42).toFixed(3) + ')');
+              nGrad.addColorStop(1, 'rgba(' + cl.color[0] + ',' + cl.color[1] + ',' + cl.color[2] + ',0)');
+              starCtx.fillStyle = nGrad;
+              starCtx.beginPath();
+              starCtx.arc(ncx, ncy, nr, 0, Math.PI * 2);
+              starCtx.fill();
+            }
+          }
+
           for (var i = 0; i < STAR_SEEDS.length; i += 1) {
             var s = STAR_SEEDS[i];
             if (s.isDust && !isP) continue;
-            var speedMul = isP ? 0.72 : (0.45 + 0.55 * lastStarEnergy);
+            var speedMul = isP ? 0.68 : (0.45 + 0.55 * lastStarEnergy);
             var x = ((s.xFrac * w - t * s.driftSpeed * speedMul) % w + w) % w;
-            var y = s.yFrac * h + Math.sin(t * 1.35 + s.phase) * (s.isDust ? 0.45 : 0.75);
-            var twinkle = 0.45 + 0.55 * (0.5 + 0.5 * Math.sin(t * s.twinkleFreq + s.phase));
-            var alpha = twinkle * lastStarEnergy * (s.isDust ? 0.85 : 1);
+            var y = s.yFrac * h + Math.sin(t * 1.15 + s.phase) * (s.isDust ? 0.35 : 0.60);
+            var twinkle = 0.40 + 0.60 * (0.5 + 0.5 * Math.sin(t * s.twinkleFreq + s.phase));
+            var alpha = twinkle * lastStarEnergy * (s.isDust ? 0.78 : 0.94);
             var cx = x * dpr;
             var cy = y * dpr;
             var r = s.baseR * dpr;
 
             if (typeof starCtx.createRadialGradient === 'function') {
-              var haloR = r * (s.isHero ? 3.4 : (s.isDust ? 2.2 : 2.6));
+              var haloR = r * (s.isHero ? 3.1 : (s.isDust ? 2.0 : 2.3));
               var grad = starCtx.createRadialGradient(cx, cy, 0, cx, cy, haloR);
               if (s.isHero) {
-                grad.addColorStop(0, 'rgba(255,255,255,' + (alpha * 0.72).toFixed(3) + ')');
-                grad.addColorStop(0.32, 'rgba(232,218,255,' + (alpha * 0.34).toFixed(3) + ')');
-                grad.addColorStop(0.68, 'rgba(205,176,255,' + (alpha * 0.10).toFixed(3) + ')');
-                grad.addColorStop(1, 'rgba(205,176,255,0)');
+                grad.addColorStop(0, 'rgba(255,255,255,' + (alpha * 0.66).toFixed(3) + ')');
+                grad.addColorStop(0.32, 'rgba(232,214,255,' + (alpha * 0.30).toFixed(3) + ')');
+                grad.addColorStop(0.68, 'rgba(198,162,255,' + (alpha * 0.09).toFixed(3) + ')');
+                grad.addColorStop(1, 'rgba(198,162,255,0)');
               } else if (s.isDust) {
-                grad.addColorStop(0, 'rgba(244,238,255,' + (alpha * 0.44).toFixed(3) + ')');
+                grad.addColorStop(0, 'rgba(244,238,255,' + (alpha * 0.38).toFixed(3) + ')');
                 grad.addColorStop(1, 'rgba(220,200,255,0)');
               } else {
-                grad.addColorStop(0, 'rgba(255,255,255,' + (alpha * 0.56).toFixed(3) + ')');
-                grad.addColorStop(0.42, 'rgba(232,220,255,' + (alpha * 0.22).toFixed(3) + ')');
-                grad.addColorStop(1, 'rgba(232,220,255,0)');
+                grad.addColorStop(0, 'rgba(255,255,255,' + (alpha * 0.50).toFixed(3) + ')');
+                grad.addColorStop(0.42, 'rgba(232,218,255,' + (alpha * 0.18).toFixed(3) + ')');
+                grad.addColorStop(1, 'rgba(232,218,255,0)');
               }
               starCtx.fillStyle = grad;
               starCtx.beginPath();
@@ -3133,10 +3525,10 @@
             }
 
             starCtx.beginPath();
-            starCtx.arc(cx, cy, r * (s.isHero ? 0.78 : 0.74), 0, Math.PI * 2);
+            starCtx.arc(cx, cy, r * (s.isHero ? 0.74 : 0.70), 0, Math.PI * 2);
             starCtx.fillStyle = s.isDust
-              ? ('rgba(244,238,255,' + (alpha * 0.88).toFixed(3) + ')')
-              : ('rgba(255,255,255,' + (alpha * (s.isHero ? 0.98 : 0.94)).toFixed(3) + ')');
+              ? ('rgba(244,238,255,' + (alpha * 0.82).toFixed(3) + ')')
+              : ('rgba(255,255,255,' + (alpha * (s.isHero ? 0.96 : 0.90)).toFixed(3) + ')');
             starCtx.fill();
           }
         }
@@ -3216,8 +3608,9 @@
     }
 
     /* ── Open / Close Popover Lifecycle ── */
-    function openPopover(triggerEl) {
+    function openPopover(triggerEl, openOpts) {
       if (disposed || !settings.enabled) return false;
+      var inputMod = (openOpts && openOpts.inputMod === 'keyboard') ? 'keyboard' : 'pointer';
       var prevTrigger = activeTrigger;
       activeTrigger = triggerEl;
       var status = refreshCatalogFromHost();
@@ -3256,6 +3649,9 @@
       motion.v = 0;
       previewIndex = null;
       previewPersistent = null;
+      dragAnchor = null;
+      resetBarrierVisuals();
+      clearPersistentConfirm(false);
       wheelAccum = 0;
       wheelLastEventMs = 0;
       wheelLastStepMs = 0;
@@ -3266,6 +3662,11 @@
       cancelQuotaWarning();
 
       isOpen = true;
+      portalEl.setAttribute('data-input-mod', inputMod);
+      if (activeTrigger) {
+        if (inputMod === 'pointer') activeTrigger.setAttribute('data-ptmod-ces-pointer', '1');
+        else activeTrigger.removeAttribute('data-ptmod-ces-pointer');
+      }
       portalEl.setAttribute('data-open', '1');
       portalEl.setAttribute('aria-hidden', 'false');
 
@@ -3284,13 +3685,21 @@
       modelsFilterQuery = '';
       if (modelsFilterInput) modelsFilterInput.value = '';
       if (!isOpen) return;
+      if (dragPointerId !== null && railEl && typeof railEl.releasePointerCapture === 'function') {
+        try { railEl.releasePointerCapture(dragPointerId); } catch (_e) {}
+      }
       isOpen = false;
       dragging = false;
       dragPointerId = null;
       dragStartedOnPersistentKnob = false;
+      dragExitingPersistent = false;
+      dragExitPivotX = 0;
+      dragAnchor = null;
       detachWindowDragFallback();
       previewIndex = null;
       previewPersistent = null;
+      resetBarrierVisuals();
+      clearPersistentConfirm(false);
       hoveredDot = -1;
       burstStartMs = 0;
       cancelQuotaWarning();
@@ -3301,12 +3710,18 @@
         portalEl.setAttribute('data-open', '0');
         portalEl.setAttribute('aria-hidden', 'true');
         portalEl.setAttribute('data-dragging', '0');
+        portalEl.setAttribute('data-persistent-confirm', '0');
+        portalEl.setAttribute('data-persistent-guide', '0');
+        portalEl.setAttribute('data-barrier-state', 'normal');
       }
       if (railEl) railEl.setAttribute('data-dragging', '0');
       updateTriggerOpenAppearance();
 
       if (restoreFocus && activeTrigger && activeTrigger.isConnected && typeof activeTrigger.focus === 'function') {
-        try { activeTrigger.focus({ preventScroll: true }); } catch (_e) { /* ignore */ }
+        try {
+          activeTrigger.removeAttribute('data-ptmod-ces-pointer');
+          activeTrigger.focus({ preventScroll: true });
+        } catch (_e) { /* ignore */ }
       }
     }
 
@@ -3348,8 +3763,11 @@
       } catch (_e) {}
     }
 
-    function handleTriggerBlur() {
+    function handleTriggerBlur(ev) {
       suppressedTriggerKeyUp = '';
+      if (ev && ev.currentTarget && typeof ev.currentTarget.removeAttribute === 'function') {
+        ev.currentTarget.removeAttribute('data-ptmod-ces-pointer');
+      }
     }
 
     function syncAllTriggers(opts) {
@@ -3488,6 +3906,9 @@
     }
 
     function handleTriggerKeyDown(ev) {
+      if (ev && ev.currentTarget && typeof ev.currentTarget.removeAttribute === 'function') {
+        ev.currentTarget.removeAttribute('data-ptmod-ces-pointer');
+      }
       if (disposed || !settings.enabled || bypassNativeClick) return;
       if (ev.key !== 'Enter' && ev.key !== ' ' && ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp') return;
       if (ev.shiftKey) {
@@ -3506,7 +3927,7 @@
         suppressedTriggerKeyUp = ev.key;
         return;
       }
-      openPopover(trg);
+      openPopover(trg, { inputMod: 'keyboard' });
       suppressedTriggerKeyUp = (doc.activeElement === trg) ? ev.key : '';
     }
 
@@ -3535,10 +3956,10 @@
         ev.preventDefault();
         ev.stopPropagation();
         ev.stopImmediatePropagation();
-        closePopover(true);
+        closePopover(false);
         return;
       }
-      var opened = openPopover(trg);
+      var opened = openPopover(trg, { inputMod: 'pointer' });
       if (opened) {
         ev.preventDefault();
         ev.stopPropagation();
@@ -3548,6 +3969,7 @@
 
     function handleDocumentPointerDown(ev) {
       if (!isOpen) return;
+      if (portalEl) portalEl.setAttribute('data-input-mod', 'pointer');
       var target = ev.target;
       if (portalEl && portalEl.contains(target)) return;
       if (activeTrigger && activeTrigger.contains(target)) return;
@@ -3555,10 +3977,22 @@
     }
 
     function handleDocumentKeyDown(ev) {
+      if (ev && ev.key === 'Tab') {
+        boundTriggers.forEach(function (t) {
+          try { t.removeAttribute('data-ptmod-ces-pointer'); } catch (_e) {}
+        });
+      }
       if (!isOpen) return;
+      if (portalEl && (ev.key === 'Tab' || ev.key === 'ArrowLeft' || ev.key === 'ArrowRight' || ev.key === 'ArrowUp' || ev.key === 'ArrowDown' || ev.key === 'Home' || ev.key === 'End')) {
+        portalEl.setAttribute('data-input-mod', 'keyboard');
+      }
       if (ev.key === 'Escape') {
         ev.preventDefault();
         ev.stopPropagation();
+        if (currentPane === 'effort' && persistentConfirmPending) {
+          clearPersistentConfirm(true);
+          return;
+        }
         if (currentPane === 'models' && modelsFilterQuery) {
           modelsFilterQuery = '';
           if (modelsFilterInput) modelsFilterInput.value = '';
@@ -3645,7 +4079,16 @@
       if (shouldNotifyBridge) {
         sendBridgeMessage('saveSettings', patch && patch.reset === true ? { reset: true } : patch);
       }
-      if (!settings.enabled && prevEnabled) closePopover(false);
+      if (!settings.enabled && prevEnabled) {
+        closePopover(false);
+        boundTriggers.forEach(function (t) {
+          try { t.removeAttribute('data-ptmod-ces-pointer'); } catch (_e) {}
+        });
+      }
+      if ((patch && (patch.reset === true || patch.enablePersistentMode !== undefined || patch.persistentMode !== undefined)) || !settings.enabled || !settings.enablePersistentMode) {
+        clearPersistentConfirm(false);
+        resetBarrierVisuals();
+      }
 
       // If Persistent Mode was toggled ON remotely (e.g. from Aux Pane), refresh catalog from active/connected trigger and elevate to highest native effort
       if (!prevPersistent && isPersistentArmed()) {
@@ -3732,6 +4175,9 @@
       wheelLastEventMs = 0;
       wheelLastStepMs = 0;
       clearOptimistic();
+      clearPersistentConfirm(false);
+      resetBarrierVisuals();
+      dragAnchor = null;
       stopAnimationLoop();
       detachWindowDragFallback();
       pendingDomCommit = null;
@@ -3790,6 +4236,9 @@
       modelsPaneEl = null;
       prefsPaneEl = null;
       railEl = null;
+      barrierSlotEl = null;
+      infBtnEl = null;
+      infRingEl = null;
       starCanvas = null;
       starCtx = null;
       burstCanvas = null;
@@ -3813,6 +4262,8 @@
         showingWarning: showingWarning,
         showingPersistentWarning: showingPersistentWarning,
         persistentMode: isPersistentArmed(),
+        persistentConfirmPending: persistentConfirmPending,
+        barrierState: Object.assign({}, barrierState),
         settings: Object.assign({}, settings, { modelEfforts: Object.assign({}, settings.modelEfforts) }),
         activeModel: catalog && catalog.activeItem ? catalog.activeItem.base : null,
         activeModelLabel: catalog && catalog.activeItem ? catalog.activeItem.label : null,
@@ -3840,6 +4291,7 @@
         detentTargetIndex: detentTargetIndex,
         motionStep: motionStep,
         motionSettled: motionSettled,
+        evaluatePersistentBarrier: evaluatePersistentBarrier,
         auroraEnergyFor: auroraEnergyFor,
         isTopTierEffort: isTopTierEffort,
         highestEnabledIndexFor: highestEnabledIndexFor,
@@ -3861,6 +4313,7 @@
     detentTargetIndex: detentTargetIndex,
     motionStep: motionStep,
     motionSettled: motionSettled,
+    evaluatePersistentBarrier: evaluatePersistentBarrier,
     auroraEnergyFor: auroraEnergyFor,
     isTopTierEffort: isTopTierEffort,
     highestEnabledIndexFor: highestEnabledIndexFor,

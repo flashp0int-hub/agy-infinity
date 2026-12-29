@@ -140,6 +140,13 @@
       color: #ffffff;
       border-color: transparent;
     }
+    [data-testid="model-selector-trigger"]:focus {
+      outline: none;
+    }
+    [data-testid="model-selector-trigger"]:focus-visible {
+      outline: none;
+      background: var(--secondary);
+    }
     button:focus-visible {
       outline: 2px solid var(--focus-ring);
       outline-offset: 2px;
@@ -387,7 +394,7 @@
 
   <div class="hero">
     <h1 id="heroTitle">我们接下来做什么？</h1>
-    <p id="heroSub">Antigravity 2.43 Composer 1:1 仿真工作台 · 运行生产版 v1.3.0 codex-effort-slider.js</p>
+    <p id="heroSub">Antigravity 2.43 Composer 1:1 仿真工作台 · 运行生产版 v1.4.0 codex-effort-slider.js</p>
   </div>
 
   <div class="stage">
@@ -498,7 +505,7 @@
       const UI_COPY = {
         'zh-CN': {
           heroTitle: '我们接下来做什么？',
-          heroSub: 'Antigravity 2.43 Composer 1:1 仿真工作台 · 生产版 v1.3.0 codex-effort-slider.js',
+          heroSub: 'Antigravity 2.43 Composer 1:1 仿真工作台 · 生产版 v1.4.0 codex-effort-slider.js',
           input1: '输入任意指令…',
           input2: '分屏窗格 B…',
           menuTitle: '原生菜单 (模拟 · 可点击)',
@@ -518,7 +525,7 @@
         },
         en: {
           heroTitle: 'What should we work on?',
-          heroSub: 'Antigravity 2.43 Composer 1:1 workbench · production v1.3.0 codex-effort-slider.js',
+          heroSub: 'Antigravity 2.43 Composer 1:1 workbench · production v1.4.0 codex-effort-slider.js',
           input1: 'Do anything…',
           input2: 'Split pane B…',
           menuTitle: 'Native menu (Simulated · clickable)',
@@ -565,7 +572,11 @@
         const paneKey = st?.pane || 'effort';
         const paneTxt = (c.paneNames && c.paneNames[paneKey]) || paneKey;
         const ctxTxt = ctx1MEnabled ? ' · 1M' : '';
-        liveSel.textContent = `${c.activePrefix}: ${provider.selectedModel.label}${ctxTxt} · ${c.persistentPrefix}: ${pTxt} · ${c.panePrefix}: ${paneTxt}`;
+        const bState = st?.barrierState;
+        const barrierTxt = bState?.state === 'repel'
+          ? ` · ${currentUiLang === 'zh-CN' ? '斥力' : 'Repel'} ${Math.round((bState.tension || 0) * 100)}%`
+          : (st?.persistentConfirmPending ? ` · ${currentUiLang === 'zh-CN' ? '待确认 ∞' : 'Confirm ∞'}` : '');
+        liveSel.textContent = `${c.activePrefix}: ${provider.selectedModel.label}${ctxTxt} · ${c.persistentPrefix}: ${pTxt}${barrierTxt} · ${c.panePrefix}: ${paneTxt}`;
         const pBtn = document.getElementById('btnPersistentToggle');
         if (pBtn) {
           pBtn.setAttribute('data-active', st?.persistentMode ? '1' : '0');
@@ -827,7 +838,7 @@
     const portal = document.querySelector('.ptmod-ces-portal');
     if (portal && typeof MutationObserver === 'function') {
       const paneObs = new MutationObserver(() => window.__workbenchUpdateStatus?.());
-      paneObs.observe(portal, { attributes: true, attributeFilter: ['data-open', 'data-persistent', 'data-hidden'], subtree: true });
+      paneObs.observe(portal, { attributes: true, attributeFilter: ['data-open', 'data-persistent', 'data-persistent-confirm', 'data-barrier-state', 'data-hidden'], subtree: true });
     }
   </script>
 </body>

@@ -12,12 +12,18 @@ const JSON_FILES = [
   'package.json',
   'hooks.json',
   'sidecars/codex-slider/sidecar.json',
+  'locale/en.json',
+  'locale/zh.json',
 ];
 
 const REQUIRED_FILES = [
   'LICENSE',
   'README.md',
   'assets/logo.svg',
+  'icon.svg',
+  'cordis.patch.yml',
+  'docs/DETAIL.md',
+  'docs/DETAIL.zh.md',
   'hooks.json',
   'preview/workbench.html',
 ];
@@ -26,13 +32,20 @@ const DOC_BOM_FILES = [
   'README.md',
   'LICENSE',
   'assets/logo.svg',
+  'icon.svg',
+  'cordis.patch.yml',
+  'docs/DETAIL.md',
+  'docs/DETAIL.zh.md',
   'preview/workbench.html',
 ];
 
 const RUNTIME_CODE_FILES = [
+  'index.js',
+  'client.js',
   'src/codex-effort-slider.js',
   'sidecars/codex-slider/payload.js',
   'lib/store.mjs',
+  'lib/dsh-persistent.mjs',
   'lib/cdp-bridge.mjs',
   'lib/web-ui.mjs',
   'sidecars/codex-slider/main.mjs',
@@ -378,19 +391,29 @@ if (existsSync(workbenchFull)) {
   }
 }
 
-// Validate assets/logo.svg safety
-const logoFull = join(rootDir, 'assets/logo.svg');
-if (existsSync(logoFull)) {
-  const svg = readFileSync(logoFull, 'utf8');
+// Validate SVG safety across Antigravity logo and DSH icon
+for (const svgRel of ['assets/logo.svg', 'icon.svg']) {
+  const svgFull = join(rootDir, svgRel);
+  if (!existsSync(svgFull)) continue;
+  const svg = readFileSync(svgFull, 'utf8');
   if (!/^\s*(?:<\?xml[^>]*>\s*)?<svg\b/i.test(svg) || !/<\/svg>\s*$/i.test(svg)) {
-    fail('assets/logo.svg is not a well-formed standalone <svg> document');
+    fail(`${svgRel} is not a well-formed standalone <svg> document`);
   }
-  if (/<script\b/i.test(svg)) fail('assets/logo.svg must not contain <script>');
-  if (/<foreignObject\b/i.test(svg)) fail('assets/logo.svg must not contain <foreignObject>');
-  if (/\son[a-z]+\s*=/i.test(svg)) fail('assets/logo.svg must not contain inline event handlers');
-  if (/(?:xlink:)?href\s*=\s*['"](?!#)/i.test(svg)) fail('assets/logo.svg must not contain external href references');
-  if (/url\s*\(\s*['"]?(?!#)/i.test(svg)) fail('assets/logo.svg must not contain external url() references');
-  if (EXTERNAL_HTTP_URL_RE.test(svg)) fail('assets/logo.svg contains disallowed external http(s) URL');
+  if (/<script\b/i.test(svg)) fail(`${svgRel} must not contain <script>`);
+  if (/<foreignObject\b/i.test(svg)) fail(`${svgRel} must not contain <foreignObject>`);
+  if (/\son[a-z]+\s*=/i.test(svg)) fail(`${svgRel} must not contain inline event handlers`);
+  if (/(?:xlink:)?href\s*=\s*['"](?!#)/i.test(svg)) fail(`${svgRel} must not contain external href references`);
+  if (/url\s*\(\s*['"]?(?!#)/i.test(svg)) fail(`${svgRel} must not contain external url() references`);
+  if (EXTERNAL_HTTP_URL_RE.test(svg)) fail(`${svgRel} contains disallowed external http(s) URL`);
+}
+
+// Validate DSH bundle manifest exports and cordis patch
+const patchFull = join(rootDir, 'cordis.patch.yml');
+if (existsSync(patchFull)) {
+  const patch = readFileSync(patchFull, 'utf8');
+  if (!patch.includes(`name: '${PLUGIN_ID}'`) && !patch.includes(`name: "${PLUGIN_ID}"`)) {
+    fail(`cordis.patch.yml must reference plugin ID ${PLUGIN_ID}`);
+  }
 }
 
 // Manifest & cross-file consistency checks

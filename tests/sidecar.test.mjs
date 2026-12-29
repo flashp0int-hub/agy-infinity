@@ -504,7 +504,7 @@ test('store reports corrupt/oversized health, propagates persist errors, manages
     writeFileSync(store.persistentSessionsPath, JSON.stringify({
       v: 1,
       sessions: {
-        [longId]: { activationId: 88888, rounds: 3, injected: true, cancelled: false, paused: false, lastRoundAt: '2026-12-27T01:00:00.000Z', lastStopReason: 'continuing', updatedAtMs: 5000 },
+        [longId]: { activationId: 88888, rounds: 3, injected: true, cancelled: false, paused: false, initialGoal: 'Upgrade Codex barrier physics and self-critique', latestUserNote: 'Verify live on macOS', lastRoundAt: '2026-12-27T01:00:00.000Z', lastStopReason: 'continuing', updatedAtMs: 5000 },
         haltedConv: { activationId: 88888, rounds: 2, injected: true, cancelled: false, paused: false, haltedReason: 'rapid_spin', lastStopReason: 'rapid_spin', updatedAtMs: 4000 },
         cancelledConv: { activationId: 88888, rounds: 1, injected: true, cancelled: true, paused: false, haltedReason: 'user_cancel', lastStopReason: 'user_cancel', updatedAtMs: 3000 },
         oldConv: { activationId: 11111, rounds: 7, injected: true, cancelled: false, updatedAtMs: 2000 },
@@ -519,6 +519,8 @@ test('store reports corrupt/oversized health, propagates persist errors, manages
     assert.equal(stats.pausedSessions, 0);
     assert.equal(stats.lastStopReason, 'continuing');
     assert.equal(stats.sessions[0].id, longId);
+    assert.equal(stats.sessions[0].initialGoal, 'Upgrade Codex barrier physics and self-critique');
+    assert.equal(stats.sessions[0].latestUserNote, 'Verify live on macOS');
     assert.ok(stats.sessions[0].displayId.includes('…'));
 
     assert.equal((await store.mutatePersistentSession({ action: 'bogus', conversationId: longId })).statusCode, 400);

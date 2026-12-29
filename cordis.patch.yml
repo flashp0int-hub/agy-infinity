@@ -1,0 +1,5 @@
+# DSH bundle patch: insert the agy-infinity Host plugin row.
+- insert:
+    - id: agy-infinity
+      name: 'agy-powertools-mods-codex-effort-slider'
+      config: {}
