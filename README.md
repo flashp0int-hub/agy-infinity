@@ -1,8 +1,27 @@
 # Codex Effort Slider (`agy-infinity`) · v1.4.0
 
-A non-intrusive dual-platform companion plugin for **Google Antigravity Desktop** and **DeepSeek Harness (DSH)** (macOS, Windows, and Linux) that recreates OpenAI Codex's calm, minimal model selector, luminous reasoning-effort slider with **isolation-barrier repulsion-to-snap** `∞` Persistent entry, and **Goal-Re-Auditing Persistent Mode (`∞`)** workflow — without patching `app.asar` or intercepting any external API traffic.
+A non-intrusive dual-platform companion plugin with **explicitly separated targets** for **Google Antigravity Desktop (`AGY`)** and **DeepSeek Harness (`DSH`)** (macOS, Windows, and Linux). Recreates OpenAI Codex's calm, minimal model selector, luminous reasoning-effort slider with **isolation-barrier repulsion-to-snap** `∞` Persistent entry, and **Goal-Re-Auditing Persistent Mode (`∞`)** — without patching `app.asar` or intercepting any external API traffic.
 
-> **Plugin ID & Repo Name**: This GitHub repository is named **`agy-infinity`**, while the canonical Antigravity plugin ID intentionally remains **`agy-powertools-mods-codex-effort-slider`** for companion convention compatibility and seamless upgrade continuity (preserving existing installs, `settings.json`, `modelEfforts`, and session history).
+> **Plugin ID & Repo Name**: This GitHub repository is named **`agy-infinity`**, while the canonical plugin ID remains **`agy-powertools-mods-codex-effort-slider`** for seamless upgrade continuity across existing installs and saved settings.
+
+## Choose Your Platform / 按平台区分（AGY 与 DSH）
+
+本仓库同时包含两个相互独立、数据隔离的客户端适配版本，请按你使用的软件选择对应入口或从 [Releases](https://github.com/flashp0int-hub/agy-infinity/releases) 下载独立压缩包：
+
+| Platform / 适用平台 | Badge | Standalone Release Package / 独立包 | Install Entry / 安装方式 | Data Directory / 独立数据目录 |
+| --- | --- | --- | --- | --- |
+| **Google Antigravity Desktop (`AGY`)** | `[AGY 专用]` | `agy-infinity-v1.4.0-AGY-Antigravity.tar.gz` | `npm run install:plugin` → enable in **Plugins → Installed** | `~/.gemini/antigravity/plugin_data/agy-powertools-mods-codex-effort-slider/` |
+| **DeepSeek Harness (`DSH`)** | `[DSH 专用]` | `agy-infinity-v1.4.0-DSH-DeepSeek-Harness.tar.gz` | **DeepSeek Harness → 插件管理 / Plugins** → load extracted folder | `~/.dsh/agy-infinity/data/` (or `$DSH_HOME/agy-infinity/data/`) |
+
+## File Map / 文件归属标注（一目了然）
+
+为兼容 Antigravity 的根目录 `plugin.json`/`hooks.json` 规范与 DSH 的根目录 `package.json` 插件规范，两个版本共存于根目录，但职责严格分离：
+
+| Scope / 归属 | Files & Directories / 对应文件与目录 | Notes / 说明 |
+| --- | --- | --- |
+| **`[AGY 专用]`** Antigravity Desktop | `plugin.json`, `hooks.json`, `src/codex-effort-slider.js`, `sidecars/`, `assets/logo.svg`, `preview/workbench.html`, `lib/cdp-bridge.mjs`, `lib/web-ui.mjs`, `scripts/install.mjs`, `scripts/uninstall.mjs`, `scripts/doctor.mjs`, `scripts/sync-bundle.mjs`, `scripts/serve-workbench.mjs`, `tests/slider.test.mjs`, `tests/sidecar.test.mjs`, `tests/persistent-hook.test.mjs` | Loopback CDP 注入、Aux Pane 侧栏控制面板、官方 `PreInvocation`/`Stop` 生命周期钩子与安装/体检工具 |
+| **`[DSH 专用]`** DeepSeek Harness | `index.js`, `client.js`, `lib/dsh-persistent.mjs`, `cordis.patch.yml`, `locale/en.json`, `locale/zh.json`, `icon.svg`, `docs/DETAIL.md`, `docs/DETAIL.zh.md`, `tests/dsh-client.test.mjs`, `tests/dsh-persistent.test.mjs` | DSH 原生 RPC 通道、4 个界面槽位、无边框紫光星云客户端与 `agent/turn-stopping` 持续自审钩子 |
+| **`[双端共用]`** Shared Core | `lib/store.mjs`, `scripts/persistent-hook.mjs` *(AGY hook entry; DSH imports pure directive/redaction helpers)*, `scripts/verify-integrity.mjs`, `package.json`, `README.md`, `CHANGELOG.md`, `LICENSE` | 共享配置读写、目标脱敏规则与三套审查提示词，但运行时数据目录按环境变量严格隔离 |
 
 ## Features
 
@@ -34,15 +53,16 @@ A non-intrusive dual-platform companion plugin for **Google Antigravity Desktop*
   - Resolves clean human display names from slug-keyed `effortIndex` (`gemini-4-neon` → `Gemini Neon`), supports localized English & Chinese trigger effort badges (`极高`, `最高`, etc.), and cleanly defers to Antigravity's native menu for `Orchestrator`, Context-Window suffixes (`· 1M`), `Best-of-N`, or loading state.
   - Split-pane safe: React Fiber discovery is strictly scoped to the clicked composer trigger, and external Persistent disarms sync across sibling triggers.
 
-## Quick Install — DeepSeek Harness (DSH)
+## [DSH] DeepSeek Harness — Quick Install (`[DSH 专用]`)
 
-This same repository is a complete DSH bundle (`index.js`, `client.js`, `cordis.patch.yml`, `locale/{en,zh}.json`, `icon.svg`, `docs/DETAIL*.md`) implementing the full `v1.4.0` frameless UI, repulsion-barrier physics, cosmic nebula glow, and Goal-Re-Audit loop over DSH's native RPC and `agent/turn-stopping` hooks:
+Use the standalone **`agy-infinity-v1.4.0-DSH-DeepSeek-Harness.tar.gz`** package from Releases (or clone this repo). It implements the full `v1.4.0` frameless UI, repulsion-barrier physics, flowing cosmic nebula glow, and Goal-Re-Audit loop over DSH's native RPC and `agent/turn-stopping` hooks:
 
-- Install or load `/path/to/agy-infinity` from **DeepSeek Harness → Plugins**.
-- State is stored separately under `$DSH_HOME/agy-infinity/data` (defaults to `~/.dsh/agy-infinity/data`) and never collides with Antigravity's `plugin_data`.
-- See [docs/DETAIL.md](./docs/DETAIL.md) / [docs/DETAIL.zh.md](./docs/DETAIL.zh.md) for DSH-specific details.
+1. Extract (or clone) the folder locally.
+2. Open **DeepSeek Harness → 插件管理 / Plugins** and load that directory.
+3. State is stored separately under `$DSH_HOME/agy-infinity/data` (defaults to `~/.dsh/agy-infinity/data`) and never collides with Antigravity's `plugin_data`.
+4. See [docs/DETAIL.md](./docs/DETAIL.md) / [docs/DETAIL.zh.md](./docs/DETAIL.zh.md) for DSH-specific details.
 
-## Quick Install — Antigravity Desktop (macOS, Windows, Linux)
+## [AGY] Antigravity Desktop — Quick Install (`[AGY 专用]`, macOS / Windows / Linux)
 
 **Prerequisites**: **Node.js `>= 22.0.0`** (required for unflagged `globalThis.WebSocket` used by the standalone loopback CDP sidecar; Node 20 requires `--experimental-websocket` and triggers a warning in `doctor`/`install`) and **Google Antigravity Desktop**.
 

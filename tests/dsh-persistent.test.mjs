@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import test from 'node:test';
@@ -54,18 +54,20 @@ test('resolvePluginDataDir routes to DSH home only outside Antigravity', () => {
     },
   ).trim();
 
+  const fakeDshHome = join(tmpdir(), 'fake-dsh-home');
+  const fakeCustomHome = join(tmpdir(), 'custom-home');
   assert.equal(
-    runChild({ DSH_HOME: '/tmp/fake-dsh-home' }),
-    resolve('/tmp/fake-dsh-home', 'agy-infinity', 'data'),
+    runChild({ DSH_HOME: fakeDshHome }),
+    resolve(fakeDshHome, 'agy-infinity', 'data'),
   );
   assert.equal(
-    runChild({ DSH_HOME: '/tmp/fake-dsh-home', ANTIGRAVITY_APP_DATA_DIR: '/tmp/agy-app' }),
-    resolve(process.env.HOME, '.gemini', 'antigravity', 'plugin_data', 'agy-powertools-mods-codex-effort-slider'),
+    runChild({ DSH_HOME: fakeDshHome, ANTIGRAVITY_APP_DATA_DIR: join(tmpdir(), 'agy-app') }),
+    resolve(homedir(), '.gemini', 'antigravity', 'plugin_data', 'agy-powertools-mods-codex-effort-slider'),
   );
   // Explicit home arg skips OS-default DSH routing so isolated tests stay clean.
   assert.equal(
-    resolvePluginDataDir({ home: '/tmp/custom-home', env: { DSH_HOME: '/tmp/fake-dsh-home' } }),
-    resolve('/tmp/custom-home', '.gemini', 'antigravity', 'plugin_data', 'agy-powertools-mods-codex-effort-slider'),
+    resolvePluginDataDir({ home: fakeCustomHome, env: { DSH_HOME: fakeDshHome } }),
+    join(fakeCustomHome, '.gemini', 'antigravity', 'plugin_data', 'agy-powertools-mods-codex-effort-slider'),
   );
 });
 
